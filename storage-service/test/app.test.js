@@ -26,10 +26,9 @@ function fakeSteam(overrides = {}) {
 }
 
 const fakeResolver = {
-  _extractMusicIndex() {},
-  _extractGraffitiTint() {},
-  convertStorageItems: (raw) => raw.map((item) => ({ id: item.id, marketHashName: `item-${item.id}` })),
-  _convertItem: (item) => (item.def_index ? { marketHashName: `def-${item.def_index}` } : null),
+  ready: true,
+  resolveAll: (raw) => raw.map((item) => ({ id: item.id, marketHashName: `item-${item.id}` })),
+  marketHashName: (item) => (item.def_index ? `def-${item.def_index}` : null),
 };
 
 let server;
@@ -152,6 +151,22 @@ describe('/storage/:casketId', () => {
       assert.equal((await get(`/storage/${id}`)).status, 400, id);
     }
     assert.equal(steam.calls.ensureConnected, 0);
+  });
+
+  test('waits for item names instead of serving nameless items', async () => {
+    const steam = fakeSteam();
+    await serve({ steam, itemResolver: { ...fakeResolver, ready: false } });
+    const res = await get('/storage/123');
+    assert.equal(res.status, 503);
+    assert.match((await res.json()).error, /names are still loading/);
+    assert.equal(steam.calls.ensureConnected, 0);
+  });
+
+  test('waits for the inventory, which arrives after the GC connects', async () => {
+    let options;
+    await serve({ steam: fakeSteam({ ensureConnected: async (o) => { options = o; } }) });
+    await get('/storage/123');
+    assert.deepEqual(options, { needInventory: true });
   });
 
   test('returns resolved items and releases the GC hold', async () => {

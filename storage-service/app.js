@@ -1,8 +1,8 @@
 // HTTP API for the storage service.
 //
-// Steam / Game Coordinator access is injected through `steam` (see
-// index.js for the real implementation), so the routes, auth and input
-// validation can be tested without a live Steam session.
+// Steam / Game Coordinator access is injected through `steam` (the real one
+// is in steamConnection.js), so the routes, auth and input validation can be
+// tested without a live Steam session.
 
 const crypto = require('crypto');
 const express = require('express');
@@ -40,11 +40,11 @@ function withTimeout(promise, ms, message) {
  * @param {object} options
  * @param {string} [options.apiKey] Shared secret expected in X-Api-Key.
  *   Required unless [allowNoAuth] is set (local development only).
- * @param {object} options.steam Steam/GC adapter: status(),
- *   ensureConnected({needInventory}), inventory(),
+ * @param {object} options.steam Steam/GC access (steamConnection.js):
+ *   status(), ensureConnected({needInventory}), inventory(),
  *   getCasketContents(id), inspectItem(link), beginWork(), endWork().
- * @param {object} options.itemResolver Converts raw GC items to
- *   names/images (see itemResolver.js).
+ * @param {object} options.itemResolver Turns raw GC items into names and
+ *   pictures (itemResolver.js).
  * @param {object} [options.metrics] prom-client metrics (metrics.js).
  */
 function createApp({
@@ -137,9 +137,12 @@ function createApp({
     if (!CASKET_ID_RE.test(casketId)) {
       return res.status(400).json({ error: 'Invalid storage unit ID' });
     }
+    if (!itemResolver.ready) {
+      return res.status(503).json({ error: 'Item names are still loading. Try again in a minute.' });
+    }
 
     try {
-      await steam.ensureConnected();
+      await steam.ensureConnected({ needInventory: true });
     } catch (err) {
       return res.status(503).json({ error: err.message });
     }
@@ -162,14 +165,9 @@ function createApp({
         `Casket contents request timed out (${Math.round(casketTimeoutMs / 1000)}s) — try again, the GC was slow`,
       );
 
-      // Hidden attributes the resolver needs for names (music kits, graffiti).
-      for (const item of rawItems) {
-        itemResolver._extractMusicIndex(item);
-        itemResolver._extractGraffitiTint(item);
-      }
-      const items = itemResolver.convertStorageItems(rawItems);
+      const items = itemResolver.resolveAll(rawItems);
 
-      console.log(`[API] Casket ${casketId}: ${rawItems.length} raw → ${items.length} resolved`);
+      console.log(`[API] Casket ${casketId}: ${items.length} items`);
       metrics?.casketFetchesTotal.inc({ result: 'success' });
       res.json({ casketId, itemCount: items.length, items });
     } catch (err) {
@@ -195,9 +193,9 @@ function createApp({
     const floats = {};
     for (const item of steam.inventory()) {
       if (item.paint_wear === undefined || item.paint_wear <= 0) continue;
-      const resolved = itemResolver._convertItem(item);
-      if (!resolved?.marketHashName) continue;
-      (floats[resolved.marketHashName] ??= []).push({
+      const name = itemResolver.marketHashName(item);
+      if (!name) continue;
+      (floats[name] ??= []).push({
         assetId: item.id,
         floatValue: item.paint_wear,
         paintSeed: item.paint_seed || null,

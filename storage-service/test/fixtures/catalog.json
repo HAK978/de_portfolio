@@ -1,0 +1,430 @@
+{
+ "skins": [
+  {
+   "id": "skin-91a429af4a60",
+   "name": "AK-47 | Redline",
+   "weapon": {
+    "id": "weapon_ak47",
+    "weapon_id": 7,
+    "name": "AK-47"
+   },
+   "category": {
+    "id": "csgo_inventory_weapon_category_rifles",
+    "name": "Rifles"
+   },
+   "paint_index": "282",
+   "rarity": {
+    "id": "rarity_legendary_weapon",
+    "name": "Classified",
+    "color": "#d32ce6"
+   },
+   "collections": [
+    {
+     "id": "collection-set-community-2",
+     "name": "The Phoenix Collection"
+    }
+   ],
+   "image": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWS"
+  },
+  {
+   "id": "skin-8aacf99e7f2f",
+   "name": "M4A4 | Howl",
+   "weapon": {
+    "id": "weapon_m4a1",
+    "weapon_id": 16,
+    "name": "M4A4"
+   },
+   "category": {
+    "id": "csgo_inventory_weapon_category_rifles",
+    "name": "Rifles"
+   },
+   "paint_index": "309",
+   "rarity": {
+    "id": "rarity_contraband_weapon",
+    "name": "Contraband",
+    "color": "#e4ae39"
+   },
+   "collections": [],
+   "image": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWS"
+  },
+  {
+   "id": "skin-bb633c21fc25",
+   "name": "AWP | Asiimov",
+   "weapon": {
+    "id": "weapon_awp",
+    "weapon_id": 9,
+    "name": "AWP"
+   },
+   "category": {
+    "id": "csgo_inventory_weapon_category_rifles",
+    "name": "Rifles"
+   },
+   "paint_index": "279",
+   "rarity": {
+    "id": "rarity_ancient_weapon",
+    "name": "Covert",
+    "color": "#eb4b4b"
+   },
+   "collections": [
+    {
+     "id": "collection-set-community-2",
+     "name": "The Phoenix Collection"
+    }
+   ],
+   "image": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWS"
+  },
+  {
+   "id": "skin-a7465b45d267",
+   "name": "★ Karambit | Doppler",
+   "weapon": {
+    "id": "weapon_knife_karambit",
+    "weapon_id": 507,
+    "name": "Karambit"
+   },
+   "category": {
+    "id": "sfui_invpanel_filter_melee",
+    "name": "Knives"
+   },
+   "paint_index": "418",
+   "rarity": {
+    "id": "rarity_ancient_weapon",
+    "name": "Covert",
+    "color": "#eb4b4b"
+   },
+   "collections": [],
+   "image": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWS"
+  },
+  {
+   "id": "skin-vanilla-weapon_knife_karambit",
+   "name": "★ Karambit",
+   "weapon": {
+    "id": "sfui_wpnhud_knifekaram",
+    "weapon_id": 507,
+    "name": "Karambit"
+   },
+   "category": {
+    "id": "sfui_invpanel_filter_melee",
+    "name": "Knives"
+   },
+   "paint_index": null,
+   "rarity": {
+    "id": "rarity_ancient_weapon",
+    "name": "Covert",
+    "color": "#eb4b4b"
+   },
+   "image": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWS"
+  },
+  {
+   "id": "skin-d0090217a5a4",
+   "name": "Nova | Hyper Beast",
+   "weapon": {
+    "id": "weapon_nova",
+    "weapon_id": 35,
+    "name": "Nova"
+   },
+   "category": {
+    "id": "csgo_inventory_weapon_category_heavy",
+    "name": "Heavy"
+   },
+   "paint_index": "537",
+   "rarity": {
+    "id": "rarity_legendary_weapon",
+    "name": "Classified",
+    "color": "#d32ce6"
+   },
+   "collections": [
+    {
+     "id": "collection-set-community-11",
+     "name": "The Wildfire Collection"
+    }
+   ],
+   "image": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWS"
+  },
+  {
+   "id": "skin-0ca39d6a9fe2",
+   "name": "M249 | Aztec",
+   "weapon": {
+    "id": "weapon_m249",
+    "weapon_id": 14,
+    "name": "M249"
+   },
+   "category": {
+    "id": "csgo_inventory_weapon_category_heavy",
+    "name": "Heavy"
+   },
+   "paint_index": "902",
+   "rarity": {
+    "id": "rarity_mythical_weapon",
+    "name": "Restricted",
+    "color": "#8847ff"
+   },
+   "collections": [
+    {
+     "id": "collection-set-community-24",
+     "name": "The CS20 Collection"
+    }
+   ],
+   "image": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWS"
+  }
+ ],
+ "stickers": [
+  {
+   "id": "sticker-1",
+   "name": "Sticker | Shooter",
+   "market_hash_name": null,
+   "def_index": "1",
+   "type": "Event",
+   "rarity": {
+    "id": "rarity_default",
+    "name": "Default",
+    "color": "#ded6cc"
+   },
+   "collections": [],
+   "image": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWS"
+  },
+  {
+   "id": "sticker-13",
+   "name": "Sticker | Lucky 13",
+   "market_hash_name": "Sticker | Lucky 13",
+   "def_index": "13",
+   "type": "Other",
+   "rarity": {
+    "id": "rarity_rare",
+    "name": "High Grade",
+    "color": "#4b69ff"
+   },
+   "collections": [],
+   "image": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWS"
+  }
+ ],
+ "crates": [
+  {
+   "id": "crate-5120",
+   "name": "Austin 2025 Inferno Souvenir Package",
+   "market_hash_name": "Austin 2025 Inferno Souvenir Package",
+   "def_index": "5120",
+   "type": "Souvenir",
+   "rarity": {
+    "id": "rarity_common",
+    "name": "Base Grade",
+    "color": "#b0c3d9"
+   },
+   "image": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWS"
+  },
+  {
+   "id": "crate-5120_highlight",
+   "name": "Austin 2025 Inferno Souvenir Highlight Package",
+   "market_hash_name": "Austin 2025 Inferno Souvenir Highlight Package",
+   "def_index": "5120",
+   "type": "Souvenir Highlight",
+   "rarity": {
+    "id": "rarity_common_highlight",
+    "name": "Highlight Base Grade",
+    "color": "#ffd7aa"
+   },
+   "image": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWS"
+  },
+  {
+   "id": "crate-5176",
+   "name": "Sealed Genesis Terminal",
+   "market_hash_name": "Sealed Genesis Terminal",
+   "def_index": "5176",
+   "type": null,
+   "rarity": {
+    "id": "rarity_common",
+    "name": "Base Grade",
+    "color": "#b0c3d9"
+   },
+   "image": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWS"
+  },
+  {
+   "id": "crate-7007",
+   "name": "Fever Case",
+   "market_hash_name": "Fever Case",
+   "def_index": "7007",
+   "type": "Case",
+   "rarity": {
+    "id": "rarity_common",
+    "name": "Base Grade",
+    "color": "#b0c3d9"
+   },
+   "image": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWS"
+  }
+ ],
+ "sticker_slabs": [
+  {
+   "id": "sticker_slab-13",
+   "name": "Sticker Slab | Lucky 13",
+   "market_hash_name": "Sticker Slab | Lucky 13",
+   "def_index": "13",
+   "type": "Other",
+   "rarity": {
+    "id": "rarity_rare",
+    "name": "High Grade",
+    "color": "#4b69ff"
+   },
+   "collections": [],
+   "image": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWS"
+  }
+ ],
+ "keychains": [
+  {
+   "id": "keychain-1",
+   "name": "Charm | Lil' Ava",
+   "market_hash_name": "Charm | Lil' Ava",
+   "def_index": "1",
+   "rarity": {
+    "id": "rarity_rare",
+    "name": "High Grade",
+    "color": "#4b69ff"
+   },
+   "collections": [
+    {
+     "id": "collection-set-kc-missinglink",
+     "name": "Missing Link Charm Collection"
+    }
+   ],
+   "image": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWS"
+  }
+ ],
+ "highlights": [
+  {
+   "id": "highlight-1",
+   "name": "Souvenir Charm | Austin 2025 Highlight | chopper Double Kill",
+   "market_hash_name": "Souvenir Charm | Austin 2025 Highlight | chopper Double Kill",
+   "def_index": "1",
+   "type": "player",
+   "image": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWS"
+  }
+ ],
+ "patches": [
+  {
+   "id": "patch-4550",
+   "name": "Patch | Crazy Banana",
+   "market_hash_name": "Patch | Crazy Banana",
+   "def_index": "4550",
+   "rarity": {
+    "id": "rarity_mythical",
+    "name": "Remarkable",
+    "color": "#8847ff"
+   },
+   "image": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWS"
+  }
+ ],
+ "graffiti": [
+  {
+   "id": "graffiti-1653",
+   "name": "Sealed Graffiti | Blood Boiler",
+   "market_hash_name": "Sealed Graffiti | Blood Boiler",
+   "def_index": "1653",
+   "rarity": {
+    "id": "rarity_legendary",
+    "name": "Exotic",
+    "color": "#d32ce6"
+   },
+   "image": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWS"
+  },
+  {
+   "id": "graffiti-1697_1",
+   "name": "Sealed Graffiti | X-Axes (Brick Red)",
+   "market_hash_name": "Sealed Graffiti | X-Axes (Brick Red)",
+   "def_index": "1697",
+   "rarity": {
+    "id": "rarity_common",
+    "name": "Base Grade",
+    "color": "#b0c3d9"
+   },
+   "image": "https://community.akamai.steamstatic.com/economy/image/IzMF03bi9WpSBq-S-ekoE33L-iLqGFHVaU2"
+  }
+ ],
+ "music_kits": [
+  {
+   "id": "music_kit-2",
+   "name": "Valve, CS:GO",
+   "market_hash_name": null,
+   "def_index": "2",
+   "rarity": {
+    "id": "rarity_rare",
+    "name": "High Grade",
+    "color": "#4b69ff"
+   },
+   "image": "https://cdn.steamstatic.com/apps/730/icons/econ/music_kits/valve_02.731a1c0b47d69a7d7deb5f"
+  },
+  {
+   "id": "music_kit-3",
+   "name": "Music Kit | Daniel Sadowski, Crimson Assault",
+   "market_hash_name": "Music Kit | Daniel Sadowski, Crimson Assault",
+   "def_index": "3",
+   "rarity": {
+    "id": "rarity_rare",
+    "name": "High Grade",
+    "color": "#4b69ff"
+   },
+   "image": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWS"
+  },
+  {
+   "id": "music_kit-3_st",
+   "name": "StatTrak™ Music Kit | Daniel Sadowski, Crimson Assault",
+   "market_hash_name": "StatTrak™ Music Kit | Daniel Sadowski, Crimson Assault",
+   "def_index": "3",
+   "rarity": {
+    "id": "rarity_rare",
+    "name": "High Grade",
+    "color": "#4b69ff"
+   },
+   "image": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWS"
+  }
+ ],
+ "agents": [
+  {
+   "id": "agent-4613",
+   "name": "Bloody Darryl The Strapped | The Professionals",
+   "market_hash_name": "Bloody Darryl The Strapped | The Professionals",
+   "def_index": "4613",
+   "rarity": {
+    "id": "rarity_legendary_character",
+    "name": "Superior",
+    "color": "#d32ce6"
+   },
+   "collections": [
+    {
+     "id": "collection-set-op11-characters",
+     "name": "Operation Riptide Agents"
+    }
+   ],
+   "image": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWS"
+  }
+ ],
+ "keys": [
+  {
+   "id": "key-1203",
+   "name": "CS:GO Case Key",
+   "market_hash_name": "CS:GO Case Key",
+   "def_index": "1203",
+   "image": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWS"
+  }
+ ],
+ "collectibles": [
+  {
+   "id": "collectible-874",
+   "name": "5 Year Veteran Coin",
+   "market_hash_name": null,
+   "def_index": "874",
+   "type": null,
+   "rarity": {
+    "id": "rarity_ancient",
+    "name": "Extraordinary",
+    "color": "#eb4b4b"
+   },
+   "image": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWS"
+  }
+ ],
+ "tools": [
+  {
+   "id": "tool-2",
+   "name": "Storage Unit",
+   "def_index": "1201",
+   "image": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWS"
+  }
+ ]
+}

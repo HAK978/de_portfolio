@@ -30,6 +30,13 @@
 ## How It Works
 - VM runs 24/7 and stays logged in to Steam. The CS2 Game Coordinator is
   only joined while a request needs it (so no fake playtime accrues).
+- Item names and pictures come from the
+  [CSGO-API](https://github.com/ByMykel/CSGO-API) catalog, checked for
+  updates once a day. The last download is kept in `.item_catalog.json`, so
+  a restart works without GitHub. Anything it doesn't know is logged as
+  `[Items] Not in the catalog` and shows up in the app as "Unknown item".
+- Steam drops the connection for a few minutes most Tuesdays (about 23:00
+  UTC). The service keeps retrying the login every minute until it's back.
 - Caddy terminates HTTPS at `https://harshcs2.duckdns.org` and proxies to
   `localhost:3456` (see HTTPS_DEPLOY.md). `/metrics` is blocked publicly
   and scraped locally by Grafana Alloy.
@@ -68,4 +75,4 @@
 - `ALLOW_NO_AUTH=1 node index.js` (or set `API_KEY` and enter the same key in the app)
 - First run prompts for a Steam login and writes `.refresh_token`
 - App points to `http://localhost:3456` via `adb reverse tcp:3456 tcp:3456`
-- `npm test` runs the API, token and item-resolver tests (no Steam needed)
+- `npm test` runs everything offline (no Steam account needed)

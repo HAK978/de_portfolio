@@ -67,6 +67,8 @@ storage-service/node_modules/
 # Secrets on the storage VM (API key, Steam refresh token and its backups)
 storage-service/.env
 storage-service/.refresh_token*
+# Downloaded item names and pictures (see storage-service/itemCatalog.js)
+storage-service/.item_catalog.json*
 .flutter-plugins
 .flutter-plugins-dependencies
 .dart_tool/
