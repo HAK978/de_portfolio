@@ -253,6 +253,7 @@ class SteamApiService {
       imageUrl: '$_imageBase$iconUrl',
       marketHashName: marketHashName,
       collection: collection,
+      marketable: switch (desc['marketable']) { 1 || true => true, 0 || false => false, _ => null },
     );
   }
 

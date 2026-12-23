@@ -58,34 +58,11 @@ class PriceFetchState {
   bool get isDone => !isFetching && fetched > 0 && fetched >= total;
 }
 
-/// Keeps track of how many fetches are active so we only release
-/// wakelock when all are done.
-/// Items that can't be sold on the market — skip these during price fetch.
-bool isMarketable(CS2Item item) {
-  // Service medals, coins and badges have "Extraordinary" rarity and are
-  // never on the market. Gloves share that rarity but are marketable;
-  // they (like knives) carry the ★ prefix, so let those through.
-  if (item.rarity == 'Extraordinary' && !item.marketHashName.startsWith('★')) {
-    return false;
-  }
-
-  // Specific non-marketable items
-  const nonMarketable = [
-    'Music Kit | Valve, CS:GO',
-  ];
-  if (nonMarketable.contains(item.marketHashName)) return false;
-
-  return true;
-}
-
-/// Extracts unique marketable item names from inventory.
-List<String> getMarketableNames(List<CS2Item> items) {
-  return items
-      .where(isMarketable)
-      .map((item) => item.marketHashName)
-      .toSet()
-      .toList();
-}
+/// The distinct names to ask a market about, leaving out items that have none.
+List<String> getMarketableNames(List<CS2Item> items) => {
+  for (final item in items)
+    if (!item.isUnsellable) item.marketHashName,
+}.toList();
 
 final priceFetchProvider =
     NotifierProvider<PriceFetchNotifier, PriceFetchState>(
@@ -153,7 +130,7 @@ class PriceFetchNotifier extends Notifier<PriceFetchState> {
       onDone: () {
         debugPrint('Price fetch complete: ${state.fetched}/${state.total}');
         ref.read(inventoryProvider.notifier).persistCurrentState();
-        saveLastPriceFetchTimestamp();
+        ref.read(lastOwnFetchProvider.notifier).markNow();
         state = state.copyWith(isFetching: false);
         _subscription = null;
         // Also refresh Steam prices for all loaded storage units
@@ -178,24 +155,38 @@ class PriceFetchNotifier extends Notifier<PriceFetchState> {
   }
 }
 
-/// Saves the current time as the last price fetch timestamp.
-/// Called by both inventory and storage price fetches.
-Future<void> saveLastPriceFetchTimestamp() async {
-  try {
-    final dir = await getApplicationDocumentsDirectory();
-    await File('${dir.path}/last_price_fetch.txt')
-        .writeAsString(DateTime.now().millisecondsSinceEpoch.toString());
-  } catch (_) {}
-}
-
 /// When you last fetched prices yourself, or null if you never have.
-Future<DateTime?> loadLastPriceFetchTimestamp() async {
-  try {
-    final dir = await getApplicationDocumentsDirectory();
-    final saved = await File('${dir.path}/last_price_fetch.txt').readAsString();
-    return DateTime.fromMillisecondsSinceEpoch(int.parse(saved));
-  } catch (_) {
+final lastOwnFetchProvider =
+    NotifierProvider<LastOwnFetchNotifier, DateTime?>(LastOwnFetchNotifier.new);
+
+class LastOwnFetchNotifier extends Notifier<DateTime?> {
+  @override
+  DateTime? build() {
+    _load();
     return null;
+  }
+
+  Future<File> get _file async =>
+      File('${(await getApplicationDocumentsDirectory()).path}/last_price_fetch.txt');
+
+  Future<void> _load() async {
+    try {
+      final saved = int.parse(await (await _file).readAsString());
+      // A fetch that finished in the meantime is newer.
+      if (ref.mounted) state ??= DateTime.fromMillisecondsSinceEpoch(saved);
+    } catch (_) {
+      // Never fetched.
+    }
+  }
+
+  Future<void> markNow() async {
+    final now = DateTime.now();
+    state = now;
+    try {
+      await (await _file).writeAsString('${now.millisecondsSinceEpoch}');
+    } catch (e) {
+      debugPrint('Could not save the last fetch time: $e');
+    }
   }
 }
 

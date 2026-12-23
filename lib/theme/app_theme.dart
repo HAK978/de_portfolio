@@ -28,6 +28,17 @@ class CS2Colors {
 }
 
 class AppTheme {
+  /// Waits a moment for the font, which is downloaded the first time the app
+  /// opens. Text measured before it arrives can get cut off.
+  static Future<void> loadFont() async {
+    try {
+      GoogleFonts.inter();
+      await GoogleFonts.pendingFonts().timeout(const Duration(seconds: 2));
+    } catch (_) {
+      // Offline or slow: start with the phone's own font.
+    }
+  }
+
   static ThemeData get dark {
     return ThemeData(
       brightness: Brightness.dark,

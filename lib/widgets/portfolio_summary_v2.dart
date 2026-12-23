@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../providers/preferences_provider.dart';
+import '../utils/money.dart';
 
 /// Value breakdown for a single source (inventory or a storage unit).
 class PortfolioSource {
@@ -19,9 +22,13 @@ class PortfolioSource {
 }
 
 /// Expandable total card — collapsed shows total, tap to reveal breakdown.
-class PortfolioSummaryV2 extends StatefulWidget {
+/// Holding it, or tapping the eye, hides every amount on it.
+class PortfolioSummaryV2 extends ConsumerStatefulWidget {
   final double totalSteamValue;
   final double totalCsfloatValue;
+
+  /// Null if it isn't known yet.
+  final ({double dollars, double percent})? change24h;
   final int totalItems;
   final List<PortfolioSource> sources;
 
@@ -29,25 +36,29 @@ class PortfolioSummaryV2 extends StatefulWidget {
     super.key,
     required this.totalSteamValue,
     required this.totalCsfloatValue,
+    required this.change24h,
     required this.totalItems,
     required this.sources,
   });
 
   @override
-  State<PortfolioSummaryV2> createState() => _PortfolioSummaryV2State();
+  ConsumerState<PortfolioSummaryV2> createState() => _PortfolioSummaryV2State();
 }
 
-class _PortfolioSummaryV2State extends State<PortfolioSummaryV2> {
+class _PortfolioSummaryV2State extends ConsumerState<PortfolioSummaryV2> {
   bool _expanded = false;
 
   @override
   Widget build(BuildContext context) {
-    final fmt = NumberFormat.currency(symbol: '\$');
+    final hidden = ref.watch(hideAmountsProvider);
+    final toggleHidden = ref.read(hideAmountsProvider.notifier).toggle;
+    final change = widget.change24h;
 
     return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () => setState(() => _expanded = !_expanded),
+        onLongPress: toggleHidden,
         child: Padding(
           padding: const EdgeInsets.all(20),
           child: Column(
@@ -67,16 +78,34 @@ class _PortfolioSummaryV2State extends State<PortfolioSummaryV2> {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          fmt.format(widget.totalSteamValue),
+                          money(widget.totalSteamValue, hidden: hidden),
                           style: const TextStyle(
                             fontSize: 30,
                             fontWeight: FontWeight.w800,
                           ),
                         ),
+                        if (change != null) ...[
+                          Text(
+                            hidden
+                                ? '${signedPercent(change.percent)} in 24h'
+                                : '${signedMoney(change.dollars)} '
+                                    '(${signedPercent(change.percent)}) in 24h',
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: change.dollars.abs() < 0.005
+                                  ? Colors.grey[400]
+                                  : change.dollars > 0
+                                      ? Colors.greenAccent
+                                      : Colors.redAccent,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                        ],
                         if (widget.totalCsfloatValue > 0) ...[
                           const SizedBox(height: 2),
                           Text(
-                            'CSFloat ${fmt.format(widget.totalCsfloatValue)}',
+                            'CSFloat ${money(widget.totalCsfloatValue, hidden: hidden)}',
                             style: TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.w600,
@@ -87,14 +116,27 @@ class _PortfolioSummaryV2State extends State<PortfolioSummaryV2> {
                       ],
                     ),
                   ),
-                  // Expand/collapse chevron
-                  AnimatedRotation(
-                    turns: _expanded ? 0.5 : 0,
-                    duration: const Duration(milliseconds: 200),
-                    child: Icon(
-                      Icons.keyboard_arrow_down,
-                      color: Colors.grey[500],
-                    ),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        icon: Icon(hidden ? Icons.visibility_off : Icons.visibility),
+                        iconSize: 20,
+                        color: Colors.grey[500],
+                        visualDensity: VisualDensity.compact,
+                        tooltip: hidden ? 'Show amounts' : 'Hide amounts',
+                        onPressed: toggleHidden,
+                      ),
+                      // Expand/collapse chevron
+                      AnimatedRotation(
+                        turns: _expanded ? 0.5 : 0,
+                        duration: const Duration(milliseconds: 200),
+                        child: Icon(
+                          Icons.keyboard_arrow_down,
+                          color: Colors.grey[500],
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -109,7 +151,7 @@ class _PortfolioSummaryV2State extends State<PortfolioSummaryV2> {
               // ── Expandable breakdown ──
               AnimatedCrossFade(
                 firstChild: const SizedBox.shrink(),
-                secondChild: _buildBreakdown(fmt),
+                secondChild: _buildBreakdown(hidden: hidden),
                 crossFadeState:
                     _expanded ? CrossFadeState.showSecond : CrossFadeState.showFirst,
                 duration: const Duration(milliseconds: 200),
@@ -121,7 +163,7 @@ class _PortfolioSummaryV2State extends State<PortfolioSummaryV2> {
     );
   }
 
-  Widget _buildBreakdown(NumberFormat fmt) {
+  Widget _buildBreakdown({required bool hidden}) {
     return Column(
       children: [
         Padding(
@@ -189,7 +231,7 @@ class _PortfolioSummaryV2State extends State<PortfolioSummaryV2> {
                   SizedBox(
                     width: 90,
                     child: Text(
-                      fmt.format(s.steamValue),
+                      money(s.steamValue, hidden: hidden),
                       textAlign: TextAlign.right,
                       style: const TextStyle(
                         fontSize: 13,
@@ -200,7 +242,7 @@ class _PortfolioSummaryV2State extends State<PortfolioSummaryV2> {
                   SizedBox(
                     width: 90,
                     child: Text(
-                      s.csfloatValue > 0 ? fmt.format(s.csfloatValue) : '—',
+                      s.csfloatValue > 0 ? money(s.csfloatValue, hidden: hidden) : '—',
                       textAlign: TextAlign.right,
                       style: TextStyle(
                         fontSize: 13,

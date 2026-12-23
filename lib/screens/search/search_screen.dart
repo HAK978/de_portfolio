@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../models/cs2_item.dart';
 import '../../providers/cs2_database_provider.dart';
+import '../../providers/preferences_provider.dart';
 import '../../providers/search_compare_provider.dart';
 import '../../providers/search_history_provider.dart';
 import '../../providers/search_prices_provider.dart';
@@ -137,6 +138,25 @@ final hasSearchFiltersProvider = Provider<bool>((ref) =>
     ref.watch(searchContainerTypeFilterProvider).isNotEmpty ||
     ref.watch(searchCapsuleFilterProvider).isNotEmpty);
 
+void clearSearchFilters(WidgetRef ref) {
+  ref.read(searchRarityFilterProvider.notifier).clear();
+  ref.read(searchWeaponTypeFilterProvider.notifier).clear();
+  ref.read(searchWearFilterProvider.notifier).clear();
+  ref.read(searchCollectionFilterProvider.notifier).clear();
+  ref.read(searchQualityFilterProvider.notifier).clear();
+  ref.read(searchContainerTypeFilterProvider.notifier).clear();
+  ref.read(searchCapsuleFilterProvider.notifier).clear();
+}
+
+/// Opens the Search tab on [item]'s skin, in every wear and with and without
+/// StatTrak or Souvenir.
+void searchOtherWears(BuildContext context, WidgetRef ref, CS2Item item) {
+  clearSearchFilters(ref);
+  ref.read(searchCatalogQueryProvider.notifier).set(
+      item.name.replaceFirst('StatTrak™ ', '').replaceFirst('Souvenir ', ''));
+  context.go('/search');
+}
+
 /// Every capsule present in the loaded catalog, sorted by name.
 final availableCapsulesProvider = Provider<List<String>>((ref) {
   final items = _currentCatalogItems(ref);
@@ -173,9 +193,16 @@ final searchSortProvider =
 );
 
 class SearchSortNotifier extends Notifier<SearchSortOption> {
+  static const _key = 'searchSort';
+
   @override
-  SearchSortOption build() => SearchSortOption.relevance;
-  void set(SearchSortOption v) => state = v;
+  SearchSortOption build() => ref.watch(preferencesProvider)
+      .readEnum(_key, SearchSortOption.values, or: SearchSortOption.relevance);
+
+  void set(SearchSortOption v) {
+    state = v;
+    ref.read(preferencesProvider).writeEnum(_key, v);
+  }
 }
 
 // ── Derived option lists ─────────────────────────────────────────
@@ -502,6 +529,11 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final hasFilters = ref.watch(hasSearchFiltersProvider);
     final currentSort = ref.watch(searchSortProvider);
 
+    // "Other wears" on an item page searches from outside this screen.
+    ref.listen(searchCatalogQueryProvider, (_, query) {
+      if (_controller.text != query) _controller.text = query;
+    });
+
     // Prices are fetched only when the user taps the "Load prices"
     // button below — never automatically — so they can compose their
     // query + filters without burning API budget on partial matches.
@@ -646,7 +678,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                   ref
                       .read(searchHistoryProvider.notifier)
                       .record(item.marketHashName);
-                  context.push('/search/item', extra: enriched);
+                  context.go('/search/item', extra: enriched);
                 },
               ),
             ),
@@ -1256,7 +1288,7 @@ class _CompareSheet extends ConsumerWidget {
                                       item.csfloatPrice,
                             );
                             Navigator.pop(context);
-                            context.push('/search/item', extra: enriched);
+                            context.go('/search/item', extra: enriched);
                           },
                           onDismiss: () => ref
                               .read(searchCompareProvider.notifier)
@@ -1479,17 +1511,7 @@ class _SearchFilterSheet extends ConsumerWidget {
                     style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
                   ),
                   TextButton(
-                    onPressed: () {
-                      ref.read(searchRarityFilterProvider.notifier).clear();
-                      ref.read(searchWeaponTypeFilterProvider.notifier).clear();
-                      ref.read(searchWearFilterProvider.notifier).clear();
-                      ref.read(searchCollectionFilterProvider.notifier).clear();
-                      ref.read(searchQualityFilterProvider.notifier).clear();
-                      ref
-                          .read(searchContainerTypeFilterProvider.notifier)
-                          .clear();
-                      ref.read(searchCapsuleFilterProvider.notifier).clear();
-                    },
+                    onPressed: () => clearSearchFilters(ref),
                     child: const Text('Clear All'),
                   ),
                 ],

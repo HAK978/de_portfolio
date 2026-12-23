@@ -76,6 +76,7 @@ void main() {
       expect(item.csfloatPrice, isNull);
       expect(item.priceChange24h, isNull); // unknown, not "0% change"
       expect(item.individualFloats, isEmpty);
+      expect(item.marketable, isNull); // unknown, not "can't be sold"
     });
 
     test('accepts whole-number prices stored as ints', () {
@@ -112,7 +113,7 @@ void main() {
       collection: 'The Bravo Collection',
       individualFloats: [0.06, 0.08, 0.09],
       quantity: 3,
-    ).copyWith(priceChange24h: 1.5, priceChange7d: -3.0, priceChange30d: 12.0, location: 'Storage Unit 1');
+    ).copyWith(priceChange24h: 1.5, priceChange7d: -3.0, priceChange30d: 12.0, location: 'Storage Unit 1', marketable: false);
 
     // Comparing the full maps catches a field added to toJson but
     // forgotten in fromJson (or vice versa).

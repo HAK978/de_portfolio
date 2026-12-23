@@ -34,6 +34,16 @@ void main() {
     expect(first.every((i) => !i.id.contains('/')), isTrue);
   });
 
+  test('remembers whether Steam lets you sell an item', () async {
+    final data = page(['Fever Case', '2026 Service Medal', 'Unknown']);
+    final [case_ as Map, medal as Map, unknown as Map] = data['descriptions'] as List;
+    data['descriptions'] = [{...case_, 'marketable': 1}, {...medal, 'marketable': 0}, unknown];
+    final service = TestSteamService(MockClient((_) async => http.Response(jsonEncode(data), 200)));
+    final items = await service.fetchInventory('account');
+    expect({for (final i in items) i.name: i.marketable},
+        {'Fever Case': true, '2026 Service Medal': false, 'Unknown': null});
+  });
+
   test('missing item descriptions fail without caching a partial inventory', () async {
     final data = page(['a'])..['descriptions'] = [];
     final service = TestSteamService(MockClient((_) async => http.Response(jsonEncode(data), 200)));

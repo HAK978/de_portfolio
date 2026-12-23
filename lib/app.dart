@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'models/cs2_item.dart';
+import 'providers/inventory_provider.dart';
+import 'providers/server_prices_provider.dart';
+import 'providers/storage_provider.dart';
 import 'screens/home/home_screen.dart';
 import 'screens/inventory/inventory_screen.dart';
 import 'screens/inventory/item_detail_screen.dart';
@@ -9,22 +13,33 @@ import 'screens/search/search_screen.dart';
 import 'screens/storage/storage_screen.dart';
 import 'screens/settings/settings_screen.dart';
 
-/// Root shell with bottom navigation.
+/// The bottom navigation bar around the four tabs.
 ///
-/// GoRouter's ShellRoute lets us keep the bottom nav bar persistent
-/// across screens while swapping the body content. This is the
-/// standard pattern for tab-based Flutter apps.
-class AppShell extends StatelessWidget {
-  final Widget child;
-  const AppShell({super.key, required this.child});
+/// Every tab stays alive in the background, so it keeps its scroll position,
+/// open units and open item while you look at another one.
+class AppShell extends ConsumerWidget {
+  const AppShell({super.key, required this.tabs});
+
+  final StatefulNavigationShell tabs;
+
+  static const _home = 0;
+  static const _storage = 2;
+
+  void _open(int tab, WidgetRef ref) {
+    final isOpen = tab == tabs.currentIndex;
+    if (!isOpen && tab == _home) ref.read(serverPricesProvider.notifier).refresh();
+    if (!isOpen && tab == _storage) ref.invalidate(storageStatusProvider);
+    // Tapping the open tab goes back to its first page.
+    tabs.goBranch(tab, initialLocation: isOpen);
+  }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
-      body: child,
+      body: tabs,
       bottomNavigationBar: NavigationBar(
-        selectedIndex: _calculateSelectedIndex(context),
-        onDestinationSelected: (index) => _onItemTapped(index, context),
+        selectedIndex: tabs.currentIndex,
+        onDestinationSelected: (tab) => _open(tab, ref),
         destinations: const [
           NavigationDestination(icon: Icon(Icons.dashboard), label: 'Home'),
           NavigationDestination(icon: Icon(Icons.inventory_2), label: 'Inventory'),
@@ -34,95 +49,81 @@ class AppShell extends StatelessWidget {
       ),
     );
   }
+}
 
-  /// Settings is reached via the gear icon in each screen's app bar,
-  /// so it maps back to whichever tab the user was last on when active.
-  int _calculateSelectedIndex(BuildContext context) {
-    final location = GoRouterState.of(context).uri.toString();
-    if (location.startsWith('/inventory')) return 1;
-    if (location.startsWith('/storage')) return 2;
-    if (location.startsWith('/search')) return 3;
-    return 0;
-  }
+/// An item opened from Home, wherever you keep it. Follows price updates.
+class _OwnedItemScreen extends ConsumerWidget {
+  const _OwnedItemScreen({required this.marketHashName});
 
-  void _onItemTapped(int index, BuildContext context) {
-    switch (index) {
-      case 0:
-        context.go('/');
-      case 1:
-        context.go('/inventory');
-      case 2:
-        context.go('/storage');
-      case 3:
-        context.go('/search');
-    }
+  final String marketHashName;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final item = ref.watch(ownedItemsProvider.select((items) =>
+        items.where((item) => item.marketHashName == marketHashName).firstOrNull));
+    return ItemDetailScreen(itemId: marketHashName, passedItem: item);
   }
 }
 
-/// App router configuration.
-///
-/// GoRouter uses declarative, URL-based routing (similar to web frameworks).
-/// ShellRoute wraps child routes with the bottom nav bar.
-/// Regular routes under the shell swap the body content.
-final goRouter = GoRouter(
+Widget _passedItemScreen(BuildContext context, GoRouterState state) {
+  final item = state.extra as CS2Item;
+  return ItemDetailScreen(itemId: item.marketHashName, passedItem: item);
+}
+
+final goRouter = createRouter();
+
+/// Each tab is a branch with its own stack of pages.
+GoRouter createRouter() => GoRouter(
   routes: [
-    ShellRoute(
-      builder: (context, state, child) => AppShell(child: child),
-      routes: [
-        GoRoute(
-          path: '/',
-          builder: (context, state) => const HomeScreen(),
-        ),
-        GoRoute(
-          path: '/inventory',
-          builder: (context, state) => const InventoryScreen(),
-          routes: [
-            GoRoute(
-              path: ':itemId',
-              builder: (context, state) {
-                final itemId = state.pathParameters['itemId']!;
-                return ItemDetailScreen(itemId: itemId);
-              },
-            ),
-          ],
-        ),
-        GoRoute(
-          path: '/storage',
-          builder: (context, state) => const StorageScreen(),
-          routes: [
-            GoRoute(
-              path: 'item',
-              builder: (context, state) {
-                final item = state.extra as CS2Item;
-                return ItemDetailScreen(
-                  itemId: item.marketHashName,
-                  passedItem: item,
-                );
-              },
-            ),
-          ],
-        ),
-        GoRoute(
-          path: '/search',
-          builder: (context, state) => const SearchScreen(),
-          routes: [
-            GoRoute(
-              path: 'item',
-              builder: (context, state) {
-                final item = state.extra as CS2Item;
-                return ItemDetailScreen(
-                  itemId: item.marketHashName,
-                  passedItem: item,
-                );
-              },
-            ),
-          ],
-        ),
-        GoRoute(
-          path: '/settings',
-          builder: (context, state) => const SettingsScreen(),
-        ),
+    StatefulShellRoute.indexedStack(
+      builder: (context, state, tabs) => AppShell(tabs: tabs),
+      branches: [
+        StatefulShellBranch(routes: [
+          GoRoute(
+            path: '/',
+            builder: (context, state) => const HomeScreen(),
+            routes: [
+              GoRoute(
+                path: 'item',
+                builder: (context, state) =>
+                    _OwnedItemScreen(marketHashName: state.extra as String),
+              ),
+            ],
+          ),
+        ]),
+        StatefulShellBranch(routes: [
+          GoRoute(
+            path: '/inventory',
+            builder: (context, state) => const InventoryScreen(),
+            routes: [
+              GoRoute(
+                path: ':itemId',
+                builder: (context, state) =>
+                    ItemDetailScreen(itemId: state.pathParameters['itemId']!),
+              ),
+            ],
+          ),
+        ]),
+        StatefulShellBranch(routes: [
+          GoRoute(
+            path: '/storage',
+            builder: (context, state) => const StorageScreen(),
+            routes: [GoRoute(path: 'item', builder: _passedItemScreen)],
+          ),
+        ]),
+        StatefulShellBranch(routes: [
+          GoRoute(
+            path: '/search',
+            builder: (context, state) => const SearchScreen(),
+            routes: [GoRoute(path: 'item', builder: _passedItemScreen)],
+          ),
+        ]),
       ],
+    ),
+    // Opened with the gear icon on every tab, on top of all of them.
+    GoRoute(
+      path: '/settings',
+      builder: (context, state) => const SettingsScreen(),
     ),
   ],
 );

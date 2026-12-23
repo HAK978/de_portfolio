@@ -1,11 +1,10 @@
-// Tests for the Top Movers dollar-change math. dollarChange24h
+// Tests for the Top Movers dollar-change math. dollarChangeOver
 // reconstructs the per-unit dollar move from currentPrice and the
 // percent change (baseline = current / (1 + pct/100)), which is the
 // one non-obvious piece behind the %/$ ranking toggle.
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:de_portfolio/models/cs2_item.dart';
-import 'package:de_portfolio/providers/inventory_provider.dart';
 
 CS2Item item({required double currentPrice, required double? change}) => CS2Item(
   id: 'x',
@@ -21,8 +20,17 @@ CS2Item item({required double currentPrice, required double? change}) => CS2Item
   marketHashName: 'Test',
 );
 
+double dollarChange24h(CS2Item item) => item.dollarChangeOver(PricePeriod.day);
+
 void main() {
-  group('dollarChange24h', () {
+  test('each period uses its own percentage', () {
+    final i = item(currentPrice: 110, change: 10).copyWith(priceChange7d: 100.0, priceChange30d: -50.0);
+    expect(i.dollarChangeOver(PricePeriod.day), closeTo(10, 1e-9));
+    expect(i.dollarChangeOver(PricePeriod.week), closeTo(55, 1e-9));
+    expect(i.dollarChangeOver(PricePeriod.month), closeTo(-110, 1e-9));
+  });
+
+  group('over 24h', () {
     test('zero percent change yields zero dollars', () {
       expect(dollarChange24h(item(currentPrice: 50, change: 0)), 0);
     });

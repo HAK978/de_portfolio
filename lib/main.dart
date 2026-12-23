@@ -7,7 +7,11 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 import 'app.dart';
 import 'firebase_options.dart';
+import 'providers/keep_up_to_date.dart';
+import 'providers/portfolio_history_provider.dart';
+import 'providers/preferences_provider.dart';
 import 'providers/server_prices_provider.dart';
+import 'services/preferences.dart';
 import 'theme/app_theme.dart';
 
 void main() async {
@@ -46,11 +50,17 @@ void main() async {
     debugPrint('Firebase not configured yet, running in offline mode: $e');
   }
 
+  final (preferences, _) = await (Preferences.load(), AppTheme.loadFont()).wait;
+
   runApp(
     // ProviderScope is required at the root of every Riverpod app.
     // It stores the state of all providers. Think of it as the
     // "container" that holds your entire app state tree.
-    const ProviderScope(child: DePortfolioApp()),
+    ProviderScope(
+      observers: [KeepUpToDate()],
+      overrides: [preferencesProvider.overrideWithValue(preferences)],
+      child: const DePortfolioApp(),
+    ),
   );
 }
 
@@ -102,6 +112,8 @@ class _DePortfolioAppState extends ConsumerState<DePortfolioApp>
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(portfolioRecorderProvider); // saves each day's total
+
     return MaterialApp.router(
       title: 'de_portfolio',
       debugShowCheckedModeBanner: false,

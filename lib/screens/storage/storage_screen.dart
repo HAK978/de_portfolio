@@ -1,17 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 
 import '../../models/cs2_collections.dart';
 import '../../models/cs2_item.dart';
 import '../../models/item_filters.dart';
 import '../../models/storage_unit.dart';
+import '../../providers/preferences_provider.dart';
 import '../../providers/price_provider.dart';
 import '../../providers/storage_provider.dart';
 import '../../services/csfloat_service.dart';
 import '../../theme/app_theme.dart';
+import '../../utils/money.dart';
 import '../../widgets/item_card.dart';
+import '../../widgets/shown_items_summary.dart';
 import '../inventory/inventory_screen.dart' show SortOption, PriceRange;
 
 // ── Storage-specific filter providers ──
@@ -31,9 +33,16 @@ final _storageSortProvider = NotifierProvider<_StorageSortNotifier, SortOption>(
 );
 
 class _StorageSortNotifier extends Notifier<SortOption> {
+  static const _key = 'storageSort';
+
   @override
-  SortOption build() => SortOption.priceDesc;
-  void set(SortOption value) => state = value;
+  SortOption build() => ref.watch(preferencesProvider)
+      .readEnum(_key, SortOption.values, or: SortOption.priceDesc);
+
+  void set(SortOption value) {
+    state = value;
+    ref.read(preferencesProvider).writeEnum(_key, value);
+  }
 }
 
 final _storageRarityProvider = NotifierProvider<_StorageRarityNotifier, Set<String>>(
@@ -237,6 +246,17 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
     }
   }
 
+  /// Asks the server for the units again, and for what's in the open ones.
+  Future<void> _refresh() async {
+    ref.invalidate(storageStatusProvider);
+    await ref.read(storageProvider.notifier).fetchCaskets();
+    for (final unitId in [..._expandedUnitIds]) {
+      // If the server can't be reached, don't wait for every unit to fail too.
+      if (!mounted || ref.read(storageProvider).error != null) return;
+      await ref.read(storageProvider.notifier).fetchContents(unitId);
+    }
+  }
+
   /// Builds the sliver for a single unit's expanded body — progress
   /// bars, filtered-count + Fetch Prices row, and the items list. The
   /// header (which stays pinned while these scroll) is the
@@ -247,13 +267,7 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
     required StorageUnit unit,
     required StorageState storage,
     required bool anyFetching,
-    required String query,
-    required SortOption currentSort,
-    required Set<String> currentRarity,
-    required Set<String> currentWeaponType,
-    required Set<String> currentWear,
-    required Set<String> currentCollection,
-    required ({double min, double max})? currentPriceRange,
+    required List<CS2Item> filteredItems,
   }) {
     final isLoading = storage.loadingCaskets.contains(unit.id);
     final isPricing =
@@ -261,22 +275,6 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
             storage.pricingCaskets.contains('${unit.id}_csfloat');
     final steamProgress = storage.pricingProgress['${unit.id}_steam'];
     final csfloatProgress = storage.pricingProgress['${unit.id}_csfloat'];
-
-    final filteredItems = unit.items.isEmpty
-        ? <CS2Item>[]
-        : _applyFilters(
-            unit.items,
-            query: query,
-            sort: currentSort,
-            rarity: currentRarity,
-            weaponType: currentWeaponType,
-            wear: currentWear,
-            collection: currentCollection,
-            priceRange: currentPriceRange,
-          );
-
-    final totalFilteredQty =
-        filteredItems.fold(0, (int sum, item) => sum + item.quantity);
 
     final widgets = <Widget>[];
 
@@ -301,13 +299,7 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
         child: Row(
           children: [
-            Text(
-              filteredItems.length == unit.items.length
-                  ? '${unit.items.length} unique · ${unit.itemCount} total'
-                  : '${filteredItems.length} unique · $totalFilteredQty total',
-              style: TextStyle(color: Colors.grey[500], fontSize: 12),
-            ),
-            const Spacer(),
+            Expanded(child: ShownItemsSummary(items: filteredItems)),
             if (!isPricing)
               TextButton.icon(
                 onPressed: anyFetching
@@ -380,6 +372,21 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
     final currentCollection = ref.watch(_storageCollectionProvider);
     final currentPriceRange = ref.watch(_storagePriceRangeProvider);
     final query = ref.watch(_storageSearchProvider).toLowerCase();
+    final hideAmounts = ref.watch(hideAmountsProvider);
+
+    final filteredItems = {
+      for (final unit in storage.units)
+        unit.id: _applyFilters(
+          unit.items,
+          query: query,
+          sort: currentSort,
+          rarity: currentRarity,
+          weaponType: currentWeaponType,
+          wear: currentWear,
+          collection: currentCollection,
+          priceRange: currentPriceRange,
+        ),
+    };
 
     return Scaffold(
       appBar: AppBar(
@@ -522,6 +529,18 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
               ),
             ),
 
+          // All units together, open or not.
+          if (storage.units.any((unit) => unit.items.isNotEmpty))
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 16, 4),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: ShownItemsSummary(
+                  items: filteredItems.values.expand((items) => items),
+                ),
+              ),
+            ),
+
           if (storage.error != null)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -548,39 +567,38 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
                       style: TextStyle(color: Colors.grey),
                     ),
                   )
-                : CustomScrollView(
-                    slivers: [
-                      const SliverPadding(
-                        padding: EdgeInsets.only(top: 12),
-                      ),
-                      for (final unit in storage.units) ...[
-                        SliverPersistentHeader(
-                          pinned: true,
-                          delegate: _UnitHeaderDelegate(
-                            unit: unit,
-                            expanded: _expandedUnitIds.contains(unit.id),
-                            onTap: () => _toggleUnit(unit),
-                          ),
+                : RefreshIndicator(
+                    onRefresh: _refresh,
+                    child: CustomScrollView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      slivers: [
+                        const SliverPadding(
+                          padding: EdgeInsets.only(top: 12),
                         ),
-                        if (_expandedUnitIds.contains(unit.id))
-                          _buildUnitContentSliver(
-                            context: context,
-                            unit: unit,
-                            storage: storage,
-                            anyFetching: anyFetching,
-                            query: query,
-                            currentSort: currentSort,
-                            currentRarity: currentRarity,
-                            currentWeaponType: currentWeaponType,
-                            currentWear: currentWear,
-                            currentCollection: currentCollection,
-                            currentPriceRange: currentPriceRange,
+                        for (final unit in storage.units) ...[
+                          SliverPersistentHeader(
+                            pinned: true,
+                            delegate: _UnitHeaderDelegate(
+                              unit: unit,
+                              expanded: _expandedUnitIds.contains(unit.id),
+                              hideAmounts: hideAmounts,
+                              onTap: () => _toggleUnit(unit),
+                            ),
                           ),
+                          if (_expandedUnitIds.contains(unit.id))
+                            _buildUnitContentSliver(
+                              context: context,
+                              unit: unit,
+                              storage: storage,
+                              anyFetching: anyFetching,
+                              filteredItems: filteredItems[unit.id]!,
+                            ),
+                        ],
+                        const SliverPadding(
+                          padding: EdgeInsets.only(bottom: 24),
+                        ),
                       ],
-                      const SliverPadding(
-                        padding: EdgeInsets.only(bottom: 24),
-                      ),
-                    ],
+                    ),
                   ),
           ),
         ],
@@ -740,11 +758,13 @@ class _ConnectionPanel extends ConsumerWidget {
 class _UnitHeaderDelegate extends SliverPersistentHeaderDelegate {
   final StorageUnit unit;
   final bool expanded;
+  final bool hideAmounts;
   final VoidCallback onTap;
 
   const _UnitHeaderDelegate({
     required this.unit,
     required this.expanded,
+    required this.hideAmounts,
     required this.onTap,
   });
 
@@ -761,7 +781,6 @@ class _UnitHeaderDelegate extends SliverPersistentHeaderDelegate {
     double shrinkOffset,
     bool overlapsContent,
   ) {
-    final currencyFormat = NumberFormat.currency(symbol: '\$');
     final hasValues = unit.totalValue > 0 || unit.totalCsfloatValue > 0;
 
     return Material(
@@ -811,7 +830,7 @@ class _UnitHeaderDelegate extends SliverPersistentHeaderDelegate {
                                 style: TextStyle(
                                     color: Colors.grey[600], fontSize: 11)),
                             Text(
-                              'Steam ${currencyFormat.format(unit.totalValue)}',
+                              'Steam ${money(unit.totalValue, hidden: hideAmounts)}',
                               style: const TextStyle(
                                 color: Colors.white70,
                                 fontSize: 11,
@@ -824,7 +843,7 @@ class _UnitHeaderDelegate extends SliverPersistentHeaderDelegate {
                                 style: TextStyle(
                                     color: Colors.grey[600], fontSize: 11)),
                             Text(
-                              'CSF ${currencyFormat.format(unit.totalCsfloatValue)}',
+                              'CSF ${money(unit.totalCsfloatValue, hidden: hideAmounts)}',
                               style: const TextStyle(
                                 color: Colors.white70,
                                 fontSize: 11,
@@ -853,6 +872,7 @@ class _UnitHeaderDelegate extends SliverPersistentHeaderDelegate {
   @override
   bool shouldRebuild(covariant _UnitHeaderDelegate oldDelegate) {
     return oldDelegate.expanded != expanded ||
+        oldDelegate.hideAmounts != hideAmounts ||
         oldDelegate.unit.id != unit.id ||
         oldDelegate.unit.itemCount != unit.itemCount ||
         oldDelegate.unit.totalValue != unit.totalValue ||

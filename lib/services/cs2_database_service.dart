@@ -112,7 +112,7 @@ class Cs2Catalog {
 class Cs2DatabaseService {
   static const _base = 'https://raw.githubusercontent.com/ByMykel/CSGO-API/main/public/api/en';
   static const _cacheFile = 'cs2_database_cache.json';
-  static const _cacheVersion = 2;
+  static const _cacheVersion = 3;
   static const _cacheMaxAge = Duration(days: 30);
 
   static const _endpoints = {
@@ -344,10 +344,14 @@ class Cs2DatabaseService {
     required bool isSouvenir,
   }) {
     final wearSuffix = wear != null ? ' ($wear)' : '';
-    final hash = '$prefix$baseName$wearSuffix';
+    // Knives keep the star first, as on the market: "★ StatTrak™ Karambit".
+    final name = baseName.startsWith('★ ')
+        ? '★ $prefix${baseName.substring(2)}'
+        : '$prefix$baseName';
+    final hash = '$name$wearSuffix';
     return CS2Item(
       id: 'search-${_itemIdCounter++}',
-      name: '$prefix$baseName',
+      name: name,
       weaponType: weaponType,
       skinName: skinName,
       wear: wear,

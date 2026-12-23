@@ -13,123 +13,24 @@ import 'package:de_portfolio/providers/price_provider.dart';
 import 'package:de_portfolio/providers/server_prices_provider.dart';
 import 'package:de_portfolio/providers/storage_provider.dart';
 import 'package:de_portfolio/services/firestore_service.dart';
-import 'package:de_portfolio/services/price_service.dart';
-import 'package:de_portfolio/services/steam_api_service.dart';
-import 'package:de_portfolio/services/storage_service.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-const owner = '76561198000000001';
-const redline = 'AK-47 | Redline (Field-Tested)';
-const fever = 'Fever Case';
-
-final threePm = DateTime(2026, 12, 22, 15);
-final sevenPm = DateTime(2026, 12, 22, 19);
-
-CS2Item item(String name, {double price = 0, DateTime? pricedAt, String location = 'inventory', String imageUrl = ''}) =>
-    CS2Item(
-      id: name,
-      name: name,
-      weaponType: 'Rifle',
-      skinName: '',
-      wear: null,
-      rarity: 'Classified',
-      rarityColor: '#d32ce6',
-      currentPrice: price,
-      pricedAt: pricedAt,
-      location: location,
-      imageUrl: imageUrl,
-      marketHashName: name,
-    );
+import 'fakes.dart';
 
 ServerPrices prices(DateTime at, double redlinePrice) => ServerPrices(refreshedAt: at, byName: {
       redline: ServerPriceData(currentPrice: redlinePrice, csfloatPrice: redlinePrice - 1, priceChange24h: 2.5),
     });
 
-class FakeAuth extends AuthNotifier {
-  @override
-  AuthState build() => const AuthState();
-  void signIn() => state = const AuthState(isLoggedIn: true, steamId: owner);
-}
-
-class FakeFirestore implements FirestoreService {
-  DateTime refreshedAt = threePm;
-  Map<String, ServerPriceData> serverPrices = {redline: const ServerPriceData(currentPrice: 30, csfloatPrice: 28, priceChange24h: 2.5)};
-  int downloads = 0;
-
-  @override
-  bool get isAuthenticated => true;
-  @override
-  Future<DateTime?> loadPriceRefreshTime() async => refreshedAt;
-  @override
-  Future<Map<String, ServerPriceData>> loadServerPrices() async {
-    downloads++;
-    return serverPrices;
-  }
-
-  @override
-  Future<void> saveInventory(String steamId, List<CS2Item> items, {bool removeMissing = false}) async {}
-  @override
-  Future<bool> saveStorageItemNames(List<String> names) async => true;
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-/// Serves the saved inventory, and Steam's (which has no prices).
-class FakeSteam extends SteamApiService {
-  FakeSteam(this.saved);
-  List<CS2Item> saved;
-  List<CS2Item> onSteam = [];
-
-  @override
-  Future<List<CS2Item>?> loadInventoryCache(String steamId) async => saved;
-  @override
-  Future<void> saveInventoryCache(String steamId, List<CS2Item> items) async => saved = items;
-  @override
-  Future<List<CS2Item>> fetchInventory(String steamId) async => onSteam;
-}
-
-/// Fails the test if anything asks Steam for a price.
-class NoFetching extends PriceService {
-  int requests = 0;
-  @override
-  Stream<PriceFetchProgress> fetchPrices(List<String> marketHashNames) {
-    requests++;
-    return const Stream.empty();
-  }
-}
-
-class FakeStorageServer extends StorageService {
-  FakeStorageServer(this.contents) : super(baseUrl: 'https://vm.test');
-  List<CS2Item> contents;
-  @override
-  Future<List<CS2Item>> getCasketContents(String casketId) async => contents;
-  @override
-  Future<StorageStatus> getStatus() async => const StorageStatus(reachable: true);
-}
-
 void main() {
-  final binding = TestWidgetsFlutterBinding.ensureInitialized();
+  TestWidgetsFlutterBinding.ensureInitialized();
   late Directory files;
   late FakeFirestore firestore;
   late NoFetching steamMarket;
 
   setUp(() {
-    files = Directory.systemTemp.createTempSync('server_prices_test');
-    addTearDown(() async {
-      await pumpEventQueue(); // let the app finish saving
-      try {
-        files.deleteSync(recursive: true);
-      } on FileSystemException {
-        // Windows can still be holding a file; it's in the temp folder anyway.
-      }
-    });
-    binding.defaultBinaryMessenger.setMockMethodCallHandler(
-      const MethodChannel('plugins.flutter.io/path_provider'),
-      (call) async => files.path,
-    );
+    files = useTempFiles();
     firestore = FakeFirestore();
     steamMarket = NoFetching();
   });
@@ -220,7 +121,7 @@ void main() {
       // loads a moment after the home page, and no price fetch for days.
       await tester.pumpWidget(ProviderScope(
         overrides: overrides(FakeSteam([item(redline, price: 20)])).cast(),
-        child: MaterialApp.router(routerConfig: goRouter),
+        child: MaterialApp.router(routerConfig: createRouter()),
       ));
       final c = ProviderScope.containerOf(tester.element(find.byType(MaterialApp)));
       await tester.pump(const Duration(seconds: 1));
@@ -280,7 +181,7 @@ void main() {
     steam.onSteam = [item(redline), item(fever)];
     await c.read(inventoryProvider.notifier).refresh();
 
-    final items = {for (final i in c.read(inventoryProvider).value!) i.name: i};
+    final items = {for (final i in c.read(inventoryProvider).value!) i.marketHashName: i};
     expect(items[redline]!.currentPrice, 20);
     expect(items[fever]!.currentPrice, 0);
     expect(steam.saved.first.currentPrice, 20); // and they're saved
@@ -313,7 +214,8 @@ void main() {
       final c = start(FakeSteam([]), server);
       signIn(c);
       c.listen(storageProvider, (_, _) {});
-      await pumpEventQueue(times: 200);
+      await waitFor(() => c.read(storageProvider).units.isNotEmpty);
+      await pumpEventQueue();
 
       // Loaded from the phone at startup, with the server's price already.
       var unit = c.read(storageProvider).units.single;
@@ -323,7 +225,7 @@ void main() {
       await c.read(storageProvider.notifier).fetchContents(unitId);
       await pumpEventQueue();
       unit = c.read(storageProvider).units.single;
-      final loaded = {for (final i in unit.items) i.name: i};
+      final loaded = {for (final i in unit.items) i.marketHashName: i};
       expect(loaded[redline]!.imageUrl, goodLink);
       expect(loaded[redline]!.currentPrice, 30);
       expect(loaded[redline]!.priceChange24h, 2.5);

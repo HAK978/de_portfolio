@@ -476,7 +476,7 @@ class StorageNotifier extends Notifier<StorageState> {
       steamBatchFetched: 0,
       steamBatchTotal: 0,
     );
-    saveLastPriceFetchTimestamp();
+    ref.read(lastOwnFetchProvider.notifier).markNow();
   }
 
   /// Fetch CSFloat prices for every loaded storage unit (called from home screen).
@@ -515,7 +515,7 @@ class StorageNotifier extends Notifier<StorageState> {
       _fetchMarketData(casketId, unit.items),
       _fetchCsfloatData(casketId, unit.items),
     ]);
-    saveLastPriceFetchTimestamp();
+    ref.read(lastOwnFetchProvider.notifier).markNow();
   }
 
   /// Fetches prices and image URLs from Steam Market.

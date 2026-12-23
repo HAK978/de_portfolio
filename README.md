@@ -6,10 +6,10 @@ Track what your Counter-Strike 2 inventory is worth. See every item's Steam Mark
 
 ## Features
 
-- **Portfolio value**: your inventory's total worth at a glance, with Steam Market and CSFloat totals side by side
-- **Price changes**: 24-hour, 7-day and 30-day moves, plus a Top Movers list you can filter by price and item type
-- **Price charts**: price history for each item, with zoom and pan
-- **Inventory**: search, sort and filter by rarity, wear, type and collection
+- **Portfolio value**: your inventory's total worth at a glance and how it moved in the last 24 hours, with Steam Market and CSFloat totals side by side. Hold it to hide the amounts
+- **Price changes**: 24-hour, 7-day and 30-day moves, plus a Top Movers list for each, storage units included
+- **Item pages**: price history charts, average prices, a full-screen picture, a float bar, and links to Steam, CSFloat and Buff163
+- **Inventory**: search, sort and filter by rarity, wear, type and collection, and see what the results are worth
 - **Storage units**: see what's inside each one and what it's worth
 - **Search**: look up any CS2 item, check its prices, and compare items side by side
 - **Case info**: see which cases still drop and what's inside them

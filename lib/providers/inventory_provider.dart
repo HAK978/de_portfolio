@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' show ClientException;
 import 'package:path_provider/path_provider.dart';
 
 import '../models/cs2_item.dart';
@@ -10,6 +12,7 @@ import '../models/storage_unit.dart';
 import '../services/steam_api_service.dart';
 import '../services/storage_service.dart' show FloatData;
 import 'auth_provider.dart'; // for firestoreServiceProvider
+import 'preferences_provider.dart';
 import 'server_prices_provider.dart';
 import 'storage_provider.dart';
 
@@ -376,23 +379,35 @@ class InventoryNotifier extends AsyncNotifier<List<CS2Item>> {
     }
   }
 
-  /// Force re-fetch the inventory from Steam (ignores cache).
-  /// Keeps current items visible during the fetch so the progress banner
-  /// can render over the existing list; only swaps state on success/error.
-  Future<void> refresh() async {
+  /// Fetches the inventory from Steam again. Your items stay on screen
+  /// meanwhile, and stay if it fails. Returns what went wrong, or null.
+  Future<String?> refresh() async {
     final steamId = ref.read(steamIdProvider);
     debugPrint('refresh() called, steamId: "$steamId"');
     if (steamId.isEmpty) {
       state = const AsyncValue.data([]);
-      return;
+      return null;
     }
+    if (ref.read(inventoryFetchProgressProvider).isFetching) return null;
     try {
       final items = await _fetchFromSteam(steamId);
-      state = AsyncValue.data(items);
+      if (ref.mounted) state = AsyncValue.data(items);
+      return null;
     } catch (e, stack) {
+      if (!ref.mounted) return null;
+      if (state.asData?.value.isNotEmpty ?? false) return _describeError(e);
+      // Nothing to keep on screen, so the error takes its place.
       state = AsyncValue.error(e, stack);
+      return null;
     }
   }
+
+  static String _describeError(Object e) => switch (e) {
+    ClientException() || SocketException() || TimeoutException() =>
+      'Could not reach Steam. Check your connection and try again.',
+    FormatException(:final message) => message,
+    _ => '$e'.replaceFirst('Exception: ', ''),
+  };
 }
 
 /// Merges Game Coordinator floats (keyed by market hash name) into
@@ -433,6 +448,34 @@ final _storageItemsProvider = Provider<List<CS2Item>>((ref) {
   return units.expand((u) => u.items).toList();
 });
 
+/// Everything you own, in the inventory and in storage units, with one entry
+/// per item.
+final ownedItemsProvider = Provider<List<CS2Item>>((ref) =>
+    mergeItems([...ref.watch(mainInventoryProvider), ...ref.watch(_storageItemsProvider)]));
+
+/// [items] with the same item in different places combined into one entry:
+/// quantities add up, every copy keeps its float, and the newest prices win.
+List<CS2Item> mergeItems(List<CS2Item> items) {
+  final merged = <String, CS2Item>{};
+  for (final item in items) {
+    final other = merged[item.marketHashName];
+    merged[item.marketHashName] = other == null ? item : _merge(other, item);
+  }
+  return merged.values.toList();
+}
+
+CS2Item _merge(CS2Item a, CS2Item b) {
+  final aTime = a.pricedAt, bTime = b.pricedAt;
+  final bIsNewer = bTime != null && (aTime == null || bTime.isAfter(aTime));
+  final floats = [...a.individualFloats, ...b.individualFloats]..sort();
+  return a.withPricesOf(a.currentPrice == 0 || bIsNewer ? b : a).copyWith(
+    quantity: a.quantity + b.quantity,
+    location: a.location == b.location ? null : 'inventory and storage',
+    floatValue: floats.firstOrNull ?? a.floatValue ?? b.floatValue,
+    individualFloats: floats,
+  );
+}
+
 /// Inventory-only Steam Market value.
 final inventorySteamValueProvider = Provider<double>((ref) {
   final items = ref.watch(mainInventoryProvider);
@@ -461,6 +504,17 @@ final portfolioValueProvider = Provider<double>((ref) {
   final storageItems = ref.watch(_storageItemsProvider);
   final storValue = storageItems.fold(0.0, (sum, item) => sum + (item.currentPrice * item.quantity));
   return invValue + storValue;
+});
+
+/// What everything together gained or lost in the last 24 hours, or null while
+/// no item's change is known. Items without one count as unchanged.
+final portfolioChangeProvider = Provider<({double dollars, double percent})?>((ref) {
+  final items = [...ref.watch(mainInventoryProvider), ...ref.watch(_storageItemsProvider)];
+  if (items.every((item) => item.priceChange24h == null)) return null;
+  final dollars = items.fold(
+      0.0, (sum, item) => sum + item.dollarChangeOver(PricePeriod.day) * item.quantity);
+  final before = ref.watch(portfolioValueProvider) - dollars;
+  return (dollars: dollars, percent: before > 0 ? dollars / before * 100 : 0);
 });
 
 /// Total portfolio value using CSFloat prices where available.
@@ -497,23 +551,16 @@ final totalItemCountProvider = Provider<int>((ref) {
 /// The item types you own, for the Top Movers filter chips. "All" means no
 /// filter.
 final moverCategoriesProvider = Provider<List<String>>((ref) {
-  final types = ref.watch(mainInventoryProvider).map((i) => i.weaponType);
+  final types = ref.watch(ownedItemsProvider).map((i) => i.weaponType);
   final selected = ref.watch(moversFilterProvider).category;
   return ['All', ...filterOptions(steamItemTypes, types, {selected})];
 });
 
-/// Per-unit dollar change over 24h, reconstructed from the current price
-/// and the percent change: baseline = current / (1 + pct/100), and the
-/// dollar move = current - baseline. Negative for losers.
-double dollarChange24h(CS2Item item) {
-  final pct = item.priceChange24h;
-  if (pct == null || !pct.isFinite || pct <= -100 || pct == 0) return 0;
-  final baseline = item.currentPrice / (1 + pct / 100);
-  return item.currentPrice - baseline;
-}
-
 /// Filter/sort state for the home "Top Movers" section.
 class MoversFilter {
+  /// How far back to compare prices.
+  final PricePeriod period;
+
   /// Exclude items priced below this (kills penny-rounding noise like a
   /// $0.03 graffiti showing +33%).
   final double minPrice;
@@ -525,13 +572,20 @@ class MoversFilter {
   final String category;
 
   const MoversFilter({
+    this.period = PricePeriod.day,
     this.minPrice = 1.0,
     this.rankByDollar = false,
     this.category = 'All',
   });
 
-  MoversFilter copyWith({double? minPrice, bool? rankByDollar, String? category}) {
+  MoversFilter copyWith({
+    PricePeriod? period,
+    double? minPrice,
+    bool? rankByDollar,
+    String? category,
+  }) {
     return MoversFilter(
+      period: period ?? this.period,
       minPrice: minPrice ?? this.minPrice,
       rankByDollar: rankByDollar ?? this.rankByDollar,
       category: category ?? this.category,
@@ -539,56 +593,61 @@ class MoversFilter {
   }
 }
 
+/// Everything but the category is remembered between launches.
 class MoversFilterNotifier extends Notifier<MoversFilter> {
   @override
-  MoversFilter build() => const MoversFilter();
+  MoversFilter build() {
+    final saved = ref.watch(preferencesProvider);
+    return MoversFilter(
+      period: saved.readEnum('moversPeriod', PricePeriod.values, or: PricePeriod.day),
+      minPrice: saved.readDouble('moversMinPrice', or: 1),
+      rankByDollar: saved.readBool('moversRankByDollar', or: false),
+    );
+  }
 
-  void setMinPrice(double v) => state = state.copyWith(minPrice: v);
-  void setRankByDollar(bool v) => state = state.copyWith(rankByDollar: v);
+  void setPeriod(PricePeriod v) {
+    state = state.copyWith(period: v);
+    ref.read(preferencesProvider).writeEnum('moversPeriod', v);
+  }
+
+  void setMinPrice(double v) {
+    state = state.copyWith(minPrice: v);
+    ref.read(preferencesProvider).write('moversMinPrice', v);
+  }
+
+  void setRankByDollar(bool v) {
+    state = state.copyWith(rankByDollar: v);
+    ref.read(preferencesProvider).write('moversRankByDollar', v);
+  }
+
   void setCategory(String v) => state = state.copyWith(category: v);
 }
 
 final moversFilterProvider =
     NotifierProvider<MoversFilterNotifier, MoversFilter>(MoversFilterNotifier.new);
 
-/// Inventory items eligible to be movers after the price-floor and
-/// category filters (but before the gain/loss split).
-List<CS2Item> _eligibleMovers(List<CS2Item> items, MoversFilter f) {
-  return items.where((i) {
-    if (i.currentPrice < f.minPrice) return false;
-    if (f.category != 'All' && i.weaponType != f.category) return false;
-    return true;
-  }).toList();
+/// True if anything you own has moved in any period. Decides whether to show
+/// the Top Movers section (and its controls) at all.
+final hasMoverDataProvider = Provider<bool>((ref) => ref.watch(ownedItemsProvider).any(
+    (item) => PricePeriod.values.any((period) => (item.changeOver(period) ?? 0) != 0)));
+
+/// The 5 items that gained the most over the chosen period, by % or by $.
+final topGainersProvider = Provider<List<CS2Item>>((ref) => _topMovers(ref, direction: 1));
+
+/// The 5 items that lost the most over the chosen period, by % or by $.
+final topLosersProvider = Provider<List<CS2Item>>((ref) => _topMovers(ref, direction: -1));
+
+List<CS2Item> _topMovers(Ref ref, {required int direction}) {
+  final filter = ref.watch(moversFilterProvider);
+  // Positive if the item moved in the wanted direction.
+  double move(CS2Item item) => direction * (filter.rankByDollar
+      ? item.dollarChangeOver(filter.period)
+      : item.changeOver(filter.period) ?? 0);
+
+  final movers = ref.watch(ownedItemsProvider).where((item) =>
+      item.currentPrice >= filter.minPrice &&
+      (filter.category == 'All' || item.weaponType == filter.category) &&
+      move(item) > 0).toList()
+    ..sort((a, b) => move(b).compareTo(move(a)));
+  return movers.take(5).toList();
 }
-
-/// True if any inventory item has a non-zero 24h change — used to decide
-/// whether to show the Top Movers section (and its controls) at all.
-final hasMoverDataProvider = Provider<bool>((ref) {
-  return ref.watch(mainInventoryProvider).any((i) => (i.priceChange24h ?? 0) != 0);
-});
-
-/// Top gainers — biggest positive 24h movers, after filters, ranked by
-/// the chosen measure (% or $).
-final topGainersProvider = Provider<List<CS2Item>>((ref) {
-  final f = ref.watch(moversFilterProvider);
-  final gainers = _eligibleMovers(ref.watch(mainInventoryProvider), f)
-      .where((i) => (i.priceChange24h ?? 0) > 0)
-      .toList();
-  gainers.sort((a, b) => f.rankByDollar
-      ? dollarChange24h(b).compareTo(dollarChange24h(a))
-      : (b.priceChange24h ?? 0).compareTo(a.priceChange24h ?? 0));
-  return gainers.take(5).toList();
-});
-
-/// Top losers — biggest negative 24h movers, after filters, ranked by
-/// the chosen measure (% or $).
-final topLosersProvider = Provider<List<CS2Item>>((ref) {
-  final f = ref.watch(moversFilterProvider);
-  final losers = _eligibleMovers(ref.watch(mainInventoryProvider), f)
-      .where((i) => (i.priceChange24h ?? 0) < 0)
-      .toList();
-  losers.sort((a, b) => f.rankByDollar
-      ? dollarChange24h(a).compareTo(dollarChange24h(b))
-      : (a.priceChange24h ?? 0).compareTo(b.priceChange24h ?? 0));
-  return losers.take(5).toList();
-});

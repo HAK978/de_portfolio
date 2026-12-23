@@ -1,3 +1,13 @@
+/// How far back a price change looks. The server tracks all three.
+enum PricePeriod {
+  day('24h'),
+  week('7d'),
+  month('30d');
+
+  const PricePeriod(this.label);
+  final String label;
+}
+
 /// Represents a CS2 inventory item.
 ///
 /// In Phase 1 we use mock data; later phases will populate this
@@ -26,6 +36,7 @@ class CS2Item {
   final String? collection; // e.g. "The Bravo Collection" (from Steam tag "ItemSet")
   final double? floatValue; // raw paint wear float (e.g. 0.06123456)
   final List<double> individualFloats; // all float values when items are grouped
+  final bool? marketable; // what Steam says (null for storage items, and if saved before 1.4.0)
 
   const CS2Item({
     required this.id,
@@ -50,6 +61,7 @@ class CS2Item {
     this.collection,
     this.floatValue,
     this.individualFloats = const [],
+    this.marketable,
   });
 
   /// Creates a copy of this item with the given fields replaced.
@@ -80,6 +92,7 @@ class CS2Item {
     String? collection,
     double? floatValue,
     List<double>? individualFloats,
+    bool? marketable,
   }) {
     return CS2Item(
       id: id ?? this.id,
@@ -104,6 +117,7 @@ class CS2Item {
       collection: collection ?? this.collection,
       floatValue: floatValue ?? this.floatValue,
       individualFloats: individualFloats ?? this.individualFloats,
+      marketable: marketable ?? this.marketable,
     );
   }
 
@@ -125,6 +139,39 @@ class CS2Item {
       priceChange7d == other.priceChange7d &&
       priceChange30d == other.priceChange30d &&
       pricedAt == other.pricedAt;
+
+  /// Coins, medals, opened graffiti and the like, which have no market.
+  ///
+  /// Items on a trade hold also say they aren't marketable, but those have a
+  /// price, or at least a wear if they're too new to have one yet.
+  bool get isUnsellable {
+    if (currentPrice > 0 || csfloatPrice != null || wear != null) return false;
+    return !(marketable ?? !_looksUnsellable);
+  }
+
+  // For inventories saved before 1.4.0, until the next refresh from Steam.
+  bool get _looksUnsellable =>
+      location == 'inventory' &&
+      (weaponType == 'Collectible' ||
+          marketHashName.startsWith('Graffiti | ') || // "Sealed Graffiti | " is sold
+          marketHashName == 'Music Kit | Valve, CS:GO' ||
+          marketHashName == 'Charm Detachment Pack');
+
+  /// Percent change over [period], or null if the server has no price from
+  /// that long ago.
+  double? changeOver(PricePeriod period) => switch (period) {
+    PricePeriod.day => priceChange24h,
+    PricePeriod.week => priceChange7d,
+    PricePeriod.month => priceChange30d,
+  };
+
+  /// What one copy gained or lost over [period] in dollars, worked back from
+  /// the percentage. 0 if that's unknown.
+  double dollarChangeOver(PricePeriod period) {
+    final percent = changeOver(period);
+    if (percent == null || !percent.isFinite || percent <= -100) return 0;
+    return currentPrice - currentPrice / (1 + percent / 100);
+  }
 
   /// Converts this item to a JSON-compatible map for disk caching.
   Map<String, dynamic> toJson() => {
@@ -150,6 +197,7 @@ class CS2Item {
     'collection': collection,
     'floatValue': floatValue,
     'individualFloats': individualFloats.isNotEmpty ? individualFloats : null,
+    if (marketable != null) 'marketable': marketable,
   };
 
   /// Creates a CS2Item from a JSON map (loaded from cache).
@@ -180,6 +228,7 @@ class CS2Item {
     individualFloats: (json['individualFloats'] as List<dynamic>?)
         ?.map((e) => (e as num).toDouble())
         .toList() ?? const [],
+    marketable: json['marketable'] as bool?,
   );
 
   /// Full display name including StatTrak/Souvenir prefix and wear.

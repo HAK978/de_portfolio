@@ -1,18 +1,26 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../models/cs2_item.dart';
 import '../../providers/cs2_database_provider.dart';
 import '../../providers/inventory_provider.dart';
+import '../../providers/preferences_provider.dart';
 import '../../providers/price_history_provider.dart';
 import '../../providers/price_provider.dart';
+import '../../providers/server_prices_provider.dart';
 import '../../services/case_pool.dart';
 import '../../services/cs2_database_service.dart';
+import '../../services/market_links.dart';
 import '../../theme/app_theme.dart';
+import '../../utils/money.dart';
 import '../../widgets/case_drop_status_badge.dart';
+import '../../widgets/float_bar.dart';
+import '../../widgets/image_viewer.dart';
 import '../../widgets/price_change_badge.dart';
 import '../../widgets/price_chart.dart';
+import '../search/search_screen.dart' show searchOtherWears;
 
 class ItemDetailScreen extends ConsumerStatefulWidget {
   final String itemId;
@@ -27,6 +35,9 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
   CS2Item? _enriched;
   bool _fetchingPrices = false;
   String? _fetchError;
+
+  /// The same item can be open in two tabs, so its name wouldn't be unique.
+  final _imageTag = Object();
 
   @override
   void initState() {
@@ -130,27 +141,7 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          // Item image
-          Container(
-            height: 200,
-            decoration: BoxDecoration(
-              color: Colors.white.withAlpha(8),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: rarityColor.withAlpha(80)),
-            ),
-            child: CachedNetworkImage(
-              imageUrl: item.imageUrl,
-              fit: BoxFit.contain,
-              placeholder: (context, url) => const Center(
-                child: CircularProgressIndicator(),
-              ),
-              errorWidget: (context, url, error) => const Icon(
-                Icons.broken_image,
-                size: 64,
-                color: Colors.white24,
-              ),
-            ),
-          ),
+          _ItemImage(imageUrl: item.imageUrl, heroTag: _imageTag, borderColor: rarityColor),
           const SizedBox(height: 20),
 
           // Name + rarity badge
@@ -223,6 +214,10 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
                   : _priceBlock(item, showNotListed: isSearchItem),
             ),
           ),
+          if (!item.isUnsellable) ...[
+            const SizedBox(height: 12),
+            _LinksRow(item: item),
+          ],
           const SizedBox(height: 12),
 
           // Details section
@@ -234,8 +229,14 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
                   _DetailRow(label: 'Weapon Type', value: item.weaponType),
                   _DetailRow(label: 'Skin', value: item.skinName.isEmpty ? 'N/A' : item.skinName),
                   if (item.wear != null) _DetailRow(label: 'Wear', value: item.wear!),
-                  if (item.floatValue != null)
+                  if (item.floatValue != null) ...[
                     _DetailRow(label: 'Float', value: item.floatValue!.toStringAsFixed(6)),
+                    FloatBar(
+                      floats: item.individualFloats.isEmpty
+                          ? [item.floatValue!]
+                          : item.individualFloats,
+                    ),
+                  ],
                   if (item.collection != null && item.collection!.isNotEmpty)
                     _DetailRow(label: 'Collection', value: item.collection!),
                   // Hide quantity / location / total-value rows for search items —
@@ -246,7 +247,10 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
                     if (item.quantity > 1)
                       _DetailRow(
                         label: 'Total Value',
-                        value: '\$${(item.currentPrice * item.quantity).toStringAsFixed(2)}',
+                        value: money(
+                          item.currentPrice * item.quantity,
+                          hidden: ref.watch(hideAmountsProvider),
+                        ),
                       ),
                   ],
                 ],
@@ -303,20 +307,33 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
           child: CircularProgressIndicator(strokeWidth: 2),
         ),
         const SizedBox(width: 12),
-        Text(
-          'Fetching Steam + CSFloat prices...',
-          style: TextStyle(color: Colors.grey[300]),
+        Expanded(
+          child: Text(
+            'Fetching Steam + CSFloat prices...',
+            style: TextStyle(color: Colors.grey[300]),
+          ),
         ),
       ],
     );
   }
 
   Widget _priceBlock(CS2Item item, {required bool showNotListed}) {
-    // For search items where both prices failed to come back, say so
-    // explicitly instead of rendering "$0.00".
-    final steamMissing = showNotListed && item.currentPrice <= 0;
+    // Say why there's no price instead of rendering "$0.00".
+    final steamMissing = item.currentPrice <= 0;
+    final whyMissing = showNotListed
+        ? 'Not listed'
+        : item.isUnsellable
+            ? "Can't be sold"
+            : 'No price yet';
     final showCsfloat = item.csfloatPrice != null || showNotListed;
     final keyRejected = ref.watch(csfloatServiceProvider).keyRejected;
+    final server = ref.watch(
+        serverPricesProvider.select((prices) => prices?.byName[item.marketHashName]));
+    final averages = {
+      '7d': ?server?.average7d,
+      '30d': ?server?.average30d,
+      '90d': ?server?.average90d,
+    };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -326,7 +343,7 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
         ),
         const SizedBox(height: 4),
         Text(
-          steamMissing ? 'Not listed' : '\$${item.currentPrice.toStringAsFixed(2)}',
+          steamMissing ? whyMissing : '\$${item.currentPrice.toStringAsFixed(2)}',
           style: TextStyle(
             fontSize: steamMissing ? 16 : 28,
             fontWeight: FontWeight.w800,
@@ -386,7 +403,7 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
             style: const TextStyle(color: Colors.redAccent, fontSize: 12),
           ),
         ],
-        if (!showNotListed) ...[
+        if (!showNotListed && !steamMissing) ...[
           const SizedBox(height: 16),
           Row(
             children: [
@@ -398,6 +415,133 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
             ],
           ),
         ],
+        if (averages.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          Text(
+            'Average Steam price',
+            style: TextStyle(color: Colors.grey[400], fontSize: 14),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 24,
+            runSpacing: 8,
+            children: [
+              for (final MapEntry(key: period, value: price) in averages.entries)
+                Column(
+                  children: [
+                    Text(period, style: TextStyle(color: Colors.grey[400], fontSize: 12)),
+                    const SizedBox(height: 2),
+                    Text(
+                      money(price),
+                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// The item's picture. Tap it to see it full screen.
+class _ItemImage extends StatelessWidget {
+  const _ItemImage({required this.imageUrl, required this.heroTag, required this.borderColor});
+
+  final String imageUrl;
+  final Object heroTag;
+  final Color borderColor;
+
+  static const _missing = Icon(Icons.broken_image, size: 64, color: Colors.white24);
+
+  @override
+  Widget build(BuildContext context) {
+    final hasImage = imageUrl.isNotEmpty;
+    return Semantics(
+      button: hasImage,
+      label: hasImage ? 'Show the picture full screen' : null,
+      child: Material(
+        color: Colors.white.withAlpha(8),
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: borderColor.withAlpha(80)),
+        ),
+        child: SizedBox(
+          height: 200,
+          child: !hasImage
+              ? const Center(child: _missing)
+              : InkWell(
+                  onTap: () => ImageViewer.open(context, imageUrl: imageUrl, heroTag: heroTag),
+                  child: Stack(
+                    children: [
+                      Positioned.fill(
+                        child: Hero(
+                          tag: heroTag,
+                          child: CachedNetworkImage(
+                            imageUrl: imageUrl,
+                            fit: BoxFit.contain,
+                            placeholder: (_, _) => const Center(child: CircularProgressIndicator()),
+                            errorWidget: (_, _, _) => _missing,
+                          ),
+                        ),
+                      ),
+                      const Positioned(
+                        right: 10,
+                        bottom: 10,
+                        child: Icon(Icons.fullscreen, size: 22, color: Colors.white38),
+                      ),
+                    ],
+                  ),
+                ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Opens the item on a market's website, or its other wears in Search.
+class _LinksRow extends ConsumerWidget {
+  const _LinksRow({required this.item});
+
+  final CS2Item item;
+
+  Future<void> _open(BuildContext context, MarketSite site) async {
+    var opened = false;
+    try {
+      opened = await launchUrl(
+        site.urlFor(item.marketHashName),
+        mode: LaunchMode.externalApplication,
+      );
+    } catch (e) {
+      debugPrint('Could not open ${site.label}: $e');
+    }
+    if (opened || !context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Could not open ${site.label}. Is a browser installed?')),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return Wrap(
+      spacing: 8,
+      runSpacing: 4,
+      children: [
+        for (final site in MarketSite.values)
+          ActionChip(
+            avatar: const Icon(Icons.open_in_new, size: 16),
+            label: Text(site.label),
+            tooltip: 'Open on ${site.label}',
+            onPressed: () => _open(context, site),
+          ),
+        if (item.wear != null)
+          ActionChip(
+            avatar: const Icon(Icons.search, size: 16),
+            label: const Text('Other wears'),
+            onPressed: () => searchOtherWears(context, ref, item),
+          ),
       ],
     );
   }

@@ -15,23 +15,8 @@ import '../../widgets/item_card.dart';
 import '../../widgets/portfolio_summary_v2.dart';
 import '../auth/steam_login_screen.dart';
 
-class HomeScreen extends ConsumerStatefulWidget {
+class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
-
-  @override
-  ConsumerState<HomeScreen> createState() => _HomeScreenState();
-}
-
-class _HomeScreenState extends ConsumerState<HomeScreen> {
-  @override
-  void initState() {
-    super.initState();
-    // Pick up new server prices if there are any. The ones from startup load
-    // by themselves; see serverPricesProvider.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      ref.read(serverPricesProvider.notifier).refresh();
-    });
-  }
 
   Future<void> _openSteamLogin(BuildContext context, WidgetRef ref) async {
     final result = await Navigator.of(context).push<SteamLoginResult>(
@@ -48,7 +33,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final inventoryAsync = ref.watch(inventoryProvider);
     final steamId = ref.watch(steamIdProvider);
 
@@ -197,6 +182,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final topGainers = ref.watch(topGainersProvider);
     final topLosers = ref.watch(topLosersProvider);
     final hasMoverData = ref.watch(hasMoverDataProvider);
+    final moversPeriod = ref.watch(moversFilterProvider.select((f) => f.period));
     final priceFetch = ref.watch(priceFetchProvider);
     final csfloatFetch = ref.watch(csfloatFetchProvider);
     final steamFetching = ref.watch(steamFetchInProgressProvider);
@@ -248,95 +234,86 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           ),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          PortfolioSummaryV2(
-            totalSteamValue: totalSteam,
-            totalCsfloatValue: totalCsfloat,
-            totalItems: totalItems,
-            sources: sources,
-          ),
-          const SizedBox(height: 8),
-          const _SyncStatusRow(),
-          const SizedBox(height: 12),
-
-          // Price fetch cards — Steam Market + CSFloat. Each card's
-          // unified progress = inventory fetch + all storage units.
-          _PriceFetchCard(
-            priceFetch: priceFetch,
-            itemCount: items.length,
-            label: 'Steam Market',
-            icon: Icons.attach_money,
-            disabled: steamFetching,
-            extraFetched: storage.steamBatchFetched,
-            extraTotal: storage.steamBatchTotal,
-            onFetch: () => ref.read(priceFetchProvider.notifier).fetchPrices(),
-            onCancel: () {
-              ref.read(priceFetchProvider.notifier).cancel();
-              // Also break the storage tail (each unit's stream loop
-              // checks the cancel flag at the next yield).
-              ref.read(storageProvider.notifier).cancelAllPrices();
-            },
-          ),
-          const SizedBox(height: 8),
-          _PriceFetchCard(
-            priceFetch: csfloatFetch,
-            itemCount: items.length,
-            label: 'CSFloat',
-            icon: Icons.storefront,
-            iconColor: Colors.blueAccent,
-            disabled: csfloatFetching,
-            extraFetched: storage.csfloatBatchFetched,
-            extraTotal: storage.csfloatBatchTotal,
-            onFetch: () => ref.read(csfloatFetchProvider.notifier).fetchPrices(),
-            onCancel: () {
-              ref.read(csfloatFetchProvider.notifier).cancel();
-              ref.read(storageProvider.notifier).cancelAllPrices();
-            },
-          ),
-          const SizedBox(height: 4),
-          const _LastUpdatedLabel(),
-          const SizedBox(height: 20),
-
-          if (hasMoverData) ...[
-            const _MoversControls(),
+      // Pulling down looks for newer prices from the server, like opening the
+      // tab does. The Fetch buttons are for getting them from the markets.
+      body: RefreshIndicator(
+        onRefresh: () => ref.read(serverPricesProvider.notifier).refresh(),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(16),
+          children: [
+            PortfolioSummaryV2(
+              totalSteamValue: totalSteam,
+              totalCsfloatValue: totalCsfloat,
+              change24h: ref.watch(portfolioChangeProvider),
+              totalItems: totalItems,
+              sources: sources,
+            ),
+            const SizedBox(height: 8),
+            const _SyncStatusRow(),
             const SizedBox(height: 12),
 
-            _SectionHeader(
-              title: 'Top Gainers (24h)',
-              icon: Icons.trending_up,
-              iconColor: Colors.greenAccent,
+            // Price fetch cards — Steam Market + CSFloat. Each card's
+            // unified progress = inventory fetch + all storage units.
+            _PriceFetchCard(
+              priceFetch: priceFetch,
+              itemCount: items.length,
+              label: 'Steam Market',
+              icon: Icons.attach_money,
+              disabled: steamFetching,
+              extraFetched: storage.steamBatchFetched,
+              extraTotal: storage.steamBatchTotal,
+              onFetch: () => ref.read(priceFetchProvider.notifier).fetchPrices(),
+              onCancel: () {
+                ref.read(priceFetchProvider.notifier).cancel();
+                // Also break the storage tail (each unit's stream loop
+                // checks the cancel flag at the next yield).
+                ref.read(storageProvider.notifier).cancelAllPrices();
+              },
             ),
             const SizedBox(height: 8),
-            if (topGainers.isEmpty)
-              const _NoMoversHint()
-            else
-              ...topGainers.map(
-                (item) => ItemCard(
-                  item: item,
-                  onTap: () => context.go('/inventory/${item.id}'),
-                ),
-              ),
-            const SizedBox(height: 24),
+            _PriceFetchCard(
+              priceFetch: csfloatFetch,
+              itemCount: items.length,
+              label: 'CSFloat',
+              icon: Icons.storefront,
+              iconColor: Colors.blueAccent,
+              disabled: csfloatFetching,
+              extraFetched: storage.csfloatBatchFetched,
+              extraTotal: storage.csfloatBatchTotal,
+              onFetch: () => ref.read(csfloatFetchProvider.notifier).fetchPrices(),
+              onCancel: () {
+                ref.read(csfloatFetchProvider.notifier).cancel();
+                ref.read(storageProvider.notifier).cancelAllPrices();
+              },
+            ),
+            const SizedBox(height: 4),
+            const _LastUpdatedLabel(),
+            const SizedBox(height: 20),
 
-            _SectionHeader(
-              title: 'Top Losers (24h)',
-              icon: Icons.trending_down,
-              iconColor: Colors.redAccent,
-            ),
-            const SizedBox(height: 8),
-            if (topLosers.isEmpty)
-              const _NoMoversHint()
-            else
-              ...topLosers.map(
-                (item) => ItemCard(
-                  item: item,
-                  onTap: () => context.go('/inventory/${item.id}'),
-                ),
+            if (hasMoverData) ...[
+              const _MoversControls(),
+              const SizedBox(height: 12),
+
+              _SectionHeader(
+                title: 'Top Gainers (${moversPeriod.label})',
+                icon: Icons.trending_up,
+                iconColor: Colors.greenAccent,
               ),
+              const SizedBox(height: 8),
+              _MoversList(items: topGainers, period: moversPeriod),
+              const SizedBox(height: 24),
+
+              _SectionHeader(
+                title: 'Top Losers (${moversPeriod.label})',
+                icon: Icons.trending_down,
+                iconColor: Colors.redAccent,
+              ),
+              const SizedBox(height: 8),
+              _MoversList(items: topLosers, period: moversPeriod),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
@@ -556,9 +533,9 @@ class _SectionHeader extends StatelessWidget {
   }
 }
 
-/// Filter/sort controls for the Top Movers section: a %/$ ranking
-/// toggle, a price-floor slider (excludes cheap penny-rounding noise),
-/// and category chips. Writes to [moversFilterProvider]; the gainers/
+/// Filter/sort controls for the Top Movers section: how far back to look, a
+/// %/$ ranking toggle, a price-floor slider (excludes cheap penny-rounding
+/// noise), and category chips. Writes to [moversFilterProvider]; the gainers/
 /// losers lists react automatically.
 class _MoversControls extends ConsumerStatefulWidget {
   const _MoversControls();
@@ -568,6 +545,11 @@ class _MoversControls extends ConsumerStatefulWidget {
 }
 
 class _MoversControlsState extends ConsumerState<_MoversControls> {
+  static const _compact = ButtonStyle(
+    visualDensity: VisualDensity.compact,
+    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+  );
+
   final _priceCtrl = TextEditingController();
   final _priceFocus = FocusNode();
 
@@ -609,22 +591,48 @@ class _MoversControlsState extends ConsumerState<_MoversControls> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        SizedBox(
+          width: double.infinity,
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: 12,
+            runSpacing: 8,
+            children: [
+              SegmentedButton<PricePeriod>(
+                segments: [
+                  for (final period in PricePeriod.values)
+                    ButtonSegment(value: period, label: Text(period.label)),
+                ],
+                selected: {filter.period},
+                onSelectionChanged: (s) => notifier.setPeriod(s.first),
+                showSelectedIcon: false,
+                style: _compact,
+              ),
+              SegmentedButton<bool>(
+                segments: const [
+                  ButtonSegment(value: false, label: Text('%')),
+                  ButtonSegment(value: true, label: Text('\$')),
+                ],
+                selected: {filter.rankByDollar},
+                onSelectionChanged: (s) => notifier.setRankByDollar(s.first),
+                showSelectedIcon: false,
+                style: _compact,
+              ),
+            ],
+          ),
+        ),
         Row(
           children: [
-            SegmentedButton<bool>(
-              segments: const [
-                ButtonSegment(value: false, label: Text('%')),
-                ButtonSegment(value: true, label: Text('\$')),
-              ],
-              selected: {filter.rankByDollar},
-              onSelectionChanged: (s) => notifier.setRankByDollar(s.first),
-              showSelectedIcon: false,
-              style: const ButtonStyle(
-                visualDensity: VisualDensity.compact,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            Expanded(
+              child: Slider(
+                value: filter.minPrice.clamp(0, sliderMax).toDouble(),
+                min: 0,
+                max: sliderMax,
+                divisions: (sliderMax * 2).round(),
+                label: '\$${filter.minPrice.toStringAsFixed(2)}',
+                onChanged: (v) => notifier.setMinPrice(v),
               ),
             ),
-            const Spacer(),
             Text('Min ', style: TextStyle(color: Colors.grey[400], fontSize: 13)),
             SizedBox(
               width: 72,
@@ -651,14 +659,6 @@ class _MoversControlsState extends ConsumerState<_MoversControls> {
             ),
           ],
         ),
-        Slider(
-          value: filter.minPrice.clamp(0, sliderMax).toDouble(),
-          min: 0,
-          max: sliderMax,
-          divisions: (sliderMax * 2).round(),
-          label: '\$${filter.minPrice.toStringAsFixed(2)}',
-          onChanged: (v) => notifier.setMinPrice(v),
-        ),
         SizedBox(
           height: 36,
           child: ListView.separated(
@@ -681,17 +681,36 @@ class _MoversControlsState extends ConsumerState<_MoversControls> {
   }
 }
 
-/// Shown in place of a gainers/losers list when the current filter
-/// excludes everything, so the controls stay reachable to adjust.
-class _NoMoversHint extends StatelessWidget {
-  const _NoMoversHint();
+/// The gainers or losers. If there are none it says why, and the controls stay
+/// reachable to adjust.
+class _MoversList extends ConsumerWidget {
+  const _MoversList({required this.items, required this.period});
+
+  final List<CS2Item> items;
+  final PricePeriod period;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (items.isNotEmpty) {
+      return Column(
+        children: [
+          for (final item in items)
+            ItemCard(
+              item: item,
+              period: period,
+              onTap: () => context.go('/item', extra: item.marketHashName),
+            ),
+        ],
+      );
+    }
+    final isKnown = ref.watch(ownedItemsProvider.select(
+        (owned) => owned.any((item) => item.changeOver(period) != null)));
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
       child: Text(
-        'No items match the filter — lower the min price or pick another category.',
+        isKnown
+            ? 'No items match the filter — lower the min price or pick another category.'
+            : 'No ${period.label} changes yet — the server needs prices from that long ago first.',
         style: TextStyle(color: Colors.grey[600], fontSize: 12),
       ),
     );
@@ -708,17 +727,19 @@ class _LastUpdatedLabel extends ConsumerStatefulWidget {
 }
 
 class _LastUpdatedLabelState extends ConsumerState<_LastUpdatedLabel> {
-  DateTime? _ownFetch;
+  late final AppLifecycleListener _lifecycle;
 
   @override
   void initState() {
     super.initState();
-    _loadOwnFetch();
+    // "today" may be yesterday by the time you come back to the app.
+    _lifecycle = AppLifecycleListener(onResume: () => setState(() {}));
   }
 
-  Future<void> _loadOwnFetch() async {
-    final time = await loadLastPriceFetchTimestamp();
-    if (mounted) setState(() => _ownFetch = time);
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
   }
 
   static String _describe(DateTime time) {
@@ -736,16 +757,9 @@ class _LastUpdatedLabelState extends ConsumerState<_LastUpdatedLabel> {
 
   @override
   Widget build(BuildContext context) {
-    ref.listen(priceFetchProvider, (prev, next) {
-      if (next.isDone && prev?.isDone != true) _loadOwnFetch();
-    });
-    ref.listen(csfloatFetchProvider, (prev, next) {
-      if (next.isDone && prev?.isDone != true) _loadOwnFetch();
-    });
-
     // Only counts once the server's prices are on screen.
     final server = ref.watch(serverPricesProvider)?.refreshedAt;
-    final own = _ownFetch;
+    final own = ref.watch(lastOwnFetchProvider);
     final latest = server == null || (own != null && own.isAfter(server)) ? own : server;
     if (latest == null) return const SizedBox.shrink();
     return Text(

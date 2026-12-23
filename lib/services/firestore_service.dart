@@ -44,12 +44,20 @@ class ServerPriceData {
   final double? priceChange7d;
   final double? priceChange30d;
 
+  /// Average Steam sale prices.
+  final double? average7d;
+  final double? average30d;
+  final double? average90d;
+
   const ServerPriceData({
     this.currentPrice,
     this.csfloatPrice,
     this.priceChange24h,
     this.priceChange7d,
     this.priceChange30d,
+    this.average7d,
+    this.average30d,
+    this.average90d,
   });
 }
 
@@ -170,9 +178,8 @@ class FirestoreService {
   // Written only by the scheduled `updatePriceChanges` Cloud Function; the
   // security rules reject client writes.
 
-  /// Loads server-maintained price data (currentPrice, csfloatPrice,
-  /// priceChange24h) from the shared prices collection, keyed by
-  /// marketHashName.
+  /// Loads server-maintained price data (current prices, changes and
+  /// averages) from the shared prices collection, keyed by marketHashName.
   ///
   /// These fields are refreshed every 4 hours by the `updatePriceChanges`
   /// scheduled Cloud Function from bulk price files. The app reads them on
@@ -192,6 +199,9 @@ class FirestoreService {
         priceChange24h: data['priceHistoryVersion'] == 2 ? (data['priceChange24h'] as num?)?.toDouble() : null,
         priceChange7d: data['priceHistoryVersion'] == 2 ? (data['priceChange7d'] as num?)?.toDouble() : null,
         priceChange30d: data['priceHistoryVersion'] == 2 ? (data['priceChange30d'] as num?)?.toDouble() : null,
+        average7d: (data['steamAverage7d'] as num?)?.toDouble(),
+        average30d: (data['steamAverage30d'] as num?)?.toDouble(),
+        average90d: (data['steamAverage90d'] as num?)?.toDouble(),
       );
     }
 

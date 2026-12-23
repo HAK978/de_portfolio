@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -6,9 +8,11 @@ import '../../models/cs2_collections.dart';
 import '../../models/cs2_item.dart';
 import '../../models/item_filters.dart';
 import '../../providers/inventory_provider.dart';
+import '../../providers/preferences_provider.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/item_card.dart';
 import '../../widgets/inventory_loading.dart';
+import '../../widgets/shown_items_summary.dart';
 
 /// Controls the current search query and active filters.
 ///
@@ -30,9 +34,16 @@ final sortOptionProvider = NotifierProvider<SortOptionNotifier, SortOption>(
 );
 
 class SortOptionNotifier extends Notifier<SortOption> {
+  static const _key = 'inventorySort';
+
   @override
-  SortOption build() => SortOption.priceDesc;
-  void set(SortOption value) => state = value;
+  SortOption build() => ref.watch(preferencesProvider)
+      .readEnum(_key, SortOption.values, or: SortOption.priceDesc);
+
+  void set(SortOption value) {
+    state = value;
+    ref.read(preferencesProvider).writeEnum(_key, value);
+  }
 }
 
 final rarityFilterProvider = NotifierProvider<RarityFilterNotifier, Set<String>>(
@@ -157,8 +168,10 @@ final filteredInventoryProvider = Provider<List<CS2Item>>((ref) {
   final wearFilter = ref.watch(wearFilterProvider);
   final collectionFilter = ref.watch(collectionFilterProvider);
   final priceRange = ref.watch(priceRangeFilterProvider);
+  final hideUnsellable = ref.watch(hideUnsellableProvider);
 
   var filtered = items.where((item) {
+    if (hideUnsellable && item.isUnsellable) return false;
     if (query.isNotEmpty && !item.name.toLowerCase().contains(query)) {
       return false;
     }
@@ -261,6 +274,13 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
         ref.read(priceRangeFilterProvider) != null;
   }
 
+  /// Fetches the inventory from Steam again. The banner shows the progress.
+  Future<void> _refresh() async {
+    final error = await ref.read(inventoryProvider.notifier).refresh();
+    if (error == null || !mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
+  }
+
   void _showFilterSheet(BuildContext context, WidgetRef ref) {
     showModalBottomSheet(
       context: context,
@@ -290,6 +310,9 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
 
     final items = ref.watch(filteredInventoryProvider);
     final allItems = ref.watch(mainInventoryProvider);
+    final hiddenCount = ref.watch(hideUnsellableProvider)
+        ? allItems.where((item) => item.isUnsellable).length
+        : 0;
     final currentSort = ref.watch(sortOptionProvider);
     // Watch filters to trigger rebuild for badge
     ref.watch(rarityFilterProvider);
@@ -311,7 +334,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
             onPressed: () => context.push('/settings'),
           ),
           // Fetch inventory from Steam
-          _FetchInventoryButton(),
+          _FetchInventoryButton(onPressed: _refresh),
           // Filter button — opens bottom sheet
           IconButton(
             icon: Badge(
@@ -382,6 +405,14 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
             ),
           ),
 
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 16, 4),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: ShownItemsSummary(items: items, hiddenCount: hiddenCount),
+            ),
+          ),
+
           // Item list
           Expanded(
             child: items.isEmpty
@@ -391,7 +422,11 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                       style: TextStyle(color: Colors.grey),
                     ),
                   )
-                : ListView.builder(
+                : RefreshIndicator(
+                    // Doesn't wait: the banner takes over from the spinner.
+                    onRefresh: () async => unawaited(_refresh()),
+                    child: ListView.builder(
+                      physics: const AlwaysScrollableScrollPhysics(),
                       padding: const EdgeInsets.symmetric(horizontal: 16),
                       itemCount: items.length,
                       cacheExtent: 500,
@@ -404,6 +439,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                         );
                       },
                     ),
+                  ),
           ),
         ],
       ),
@@ -414,6 +450,10 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
 /// Button that fetches inventory from Steam. Disabled while a fetch is
 /// active — progress and cancel live in the [_FetchProgressBanner] below.
 class _FetchInventoryButton extends ConsumerWidget {
+  const _FetchInventoryButton({required this.onPressed});
+
+  final VoidCallback onPressed;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final isFetching = ref.watch(inventoryFetchProgressProvider).isFetching;
@@ -421,9 +461,7 @@ class _FetchInventoryButton extends ConsumerWidget {
     return IconButton(
       icon: const Icon(Icons.refresh),
       tooltip: 'Fetch inventory from Steam',
-      onPressed: isFetching
-          ? null
-          : () => ref.read(inventoryProvider.notifier).refresh(),
+      onPressed: isFetching ? null : onPressed,
     );
   }
 }
@@ -531,7 +569,15 @@ class _FilterSheet extends ConsumerWidget {
               ),
             ],
           ),
-          const SizedBox(height: 16),
+          // Remembered between launches, so "Clear All" leaves it alone.
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text("Hide items you can't sell"),
+            subtitle: const Text('Coins, medals, opened graffiti'),
+            value: ref.watch(hideUnsellableProvider),
+            onChanged: ref.read(hideUnsellableProvider.notifier).set,
+          ),
+          const SizedBox(height: 8),
 
           Text('Rarity', style: TextStyle(color: Colors.grey[400], fontSize: 13, fontWeight: FontWeight.w500)),
           const SizedBox(height: 8),

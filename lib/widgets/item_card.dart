@@ -7,7 +7,8 @@ import 'price_change_badge.dart';
 
 /// A card displaying an inventory item in a list.
 ///
-/// Shows the item image, name, quantity (if > 1), price, and 24h change.
+/// Shows the item image, name, quantity (if > 1), price, and the change over
+/// [period].
 /// The left border is colored by the item's rarity.
 ///
 /// Performance notes:
@@ -17,9 +18,15 @@ import 'price_change_badge.dart';
 /// - Fixed-size SizedBox for image prevents layout shifts
 class ItemCard extends StatelessWidget {
   final CS2Item item;
+  final PricePeriod period;
   final VoidCallback? onTap;
 
-  const ItemCard({super.key, required this.item, this.onTap});
+  const ItemCard({
+    super.key,
+    required this.item,
+    this.period = PricePeriod.day,
+    this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -137,10 +144,13 @@ class ItemCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
                       Text(
-                        '\$${item.currentPrice.toStringAsFixed(2)}',
-                        style: const TextStyle(
+                        item.currentPrice > 0
+                            ? '\$${item.currentPrice.toStringAsFixed(2)}'
+                            : '—',
+                        style: TextStyle(
                           fontWeight: FontWeight.w700,
                           fontSize: 14,
+                          color: item.currentPrice > 0 ? null : Colors.grey[600],
                         ),
                       ),
                       if (item.csfloatPrice != null) ...[
@@ -173,8 +183,10 @@ class ItemCard extends StatelessWidget {
                           ],
                         ),
                       ],
-                      const SizedBox(height: 4),
-                      PriceChangeBadge(percentage: item.priceChange24h),
+                      if (item.currentPrice > 0) ...[
+                        const SizedBox(height: 4),
+                        PriceChangeBadge(percentage: item.changeOver(period)),
+                      ],
                     ],
                   ),
                 ],

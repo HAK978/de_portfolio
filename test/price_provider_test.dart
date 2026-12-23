@@ -1,8 +1,8 @@
-// Unit tests for the marketable-item filtering used during price
-// fetching. A regression here means we either spam Steam Market for
-// items it doesn't price (service medals and coins, the Valve music
-// kit) — wasting API budget — or silently drop items that should be
-// priced (gloves share the medals' "Extraordinary" rarity).
+// Which items can't be sold. The Inventory tab can hide them, and fetching
+// prices skips them. A regression here means we either spam Steam Market for
+// items it doesn't price (service medals and coins, opened graffiti) or
+// silently drop ones it does (gloves and gold stickers share the medals'
+// "Extraordinary" rarity).
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:de_portfolio/models/cs2_item.dart';
@@ -20,7 +20,9 @@ CS2Item makeItem({
   String rarityColor = '#D32CE6',
   String marketHashName = 'AK-47 | Redline (Field-Tested)',
   bool isStatTrak = false,
-  double currentPrice = 12.50,
+  double currentPrice = 0,
+  bool? marketable,
+  String location = 'inventory',
 }) => CS2Item(
   id: id,
   name: name,
@@ -33,17 +35,61 @@ CS2Item makeItem({
   currentPrice: currentPrice,
   imageUrl: 'https://example.com/img.png',
   marketHashName: marketHashName,
+  marketable: marketable,
+  location: location,
 );
 
 void main() {
-  group('isMarketable', () {
-    test('returns true for an ordinary skin', () {
-      expect(isMarketable(makeItem(rarity: 'Classified')), isTrue);
+  group('isUnsellable goes by what Steam says', () {
+    test('and an item with a price can be sold, whatever Steam says', () {
+      // On a trade hold Steam says "not marketable" for a week.
+      final held = makeItem(name: 'Fever Case', marketHashName: 'Fever Case', wear: null, marketable: false);
+      expect(held.isUnsellable, isTrue);
+      expect(held.copyWith(currentPrice: 0.8).isUnsellable, isFalse);
+      expect(held.copyWith(csfloatPrice: 0.7).isUnsellable, isFalse);
     });
 
-    test('returns false for service medals and coins (Extraordinary, no ★)', () {
-      // Coins, medals and badges use the Extraordinary rarity tier and
-      // are never on the Steam Market.
+    test('and a skin can always be sold, even if it is too new to have a price', () {
+      expect(makeItem(marketable: false).isUnsellable, isFalse);
+    });
+
+    test('and a pin can be sold, although it is a collectible like the medals', () {
+      final pin = makeItem(name: 'Howl Pin', weaponType: 'Collectible', marketHashName: 'Howl Pin', wear: null, marketable: true);
+      expect(pin.isUnsellable, isFalse);
+    });
+  });
+
+  group('isUnsellable for items saved before 1.4.0, which lack that', () {
+    test('is false for an ordinary skin', () {
+      expect(makeItem(rarity: 'Classified').isUnsellable, isFalse);
+    });
+
+    test('is true for opened graffiti, but not for sealed', () {
+      CS2Item graffiti(String name) =>
+          makeItem(name: name, weaponType: 'Graffiti', marketHashName: name, wear: null);
+      expect(graffiti('Graffiti | Eco (Monarch Blue)').isUnsellable, isTrue);
+      expect(graffiti('Sealed Graffiti | Eco (Monarch Blue)').isUnsellable, isFalse);
+    });
+
+    test('is false outside the inventory: storage units and Search only have sellable items', () {
+      for (final location in ['storage', 'search']) {
+        final pin = makeItem(name: 'Howl Pin', weaponType: 'Collectible', marketHashName: 'Howl Pin', wear: null, location: location);
+        expect(pin.isUnsellable, isFalse, reason: location);
+      }
+    });
+
+    test('is false for gold stickers, which share the medals\' rarity', () {
+      final sticker = makeItem(
+        name: 'Sticker | Crown (Gold)',
+        weaponType: 'Sticker',
+        rarity: 'Extraordinary',
+        marketHashName: 'Sticker | Crown (Gold)',
+        wear: null,
+      );
+      expect(sticker.isUnsellable, isFalse);
+    });
+
+    test('is true for service medals and coins', () {
       for (final name in ['5 Year Veteran Coin', 'Paris 2023 Gold Coin', '2025 Service Medal']) {
         final medal = makeItem(
           name: name,
@@ -52,33 +98,33 @@ void main() {
           marketHashName: name,
           wear: null,
         );
-        expect(isMarketable(medal), isFalse, reason: name);
+        expect(medal.isUnsellable, isTrue, reason: name);
       }
     });
 
-    test('returns true for gloves, which share the Extraordinary rarity', () {
+    test('is false for gloves, which share the Extraordinary rarity', () {
       // Regression: every glove was skipped because only the rarity was
-      // checked. Gloves are marketable and carry the ★ prefix.
+      // checked.
       final gloves = makeItem(
         name: '★ Sport Gloves | Vice',
         weaponType: 'Gloves',
         rarity: 'Extraordinary',
         marketHashName: '★ Sport Gloves | Vice (Field-Tested)',
       );
-      expect(isMarketable(gloves), isTrue);
+      expect(gloves.isUnsellable, isFalse);
     });
 
-    test('returns true for knives (★ Covert)', () {
+    test('is false for knives', () {
       final knife = makeItem(
         name: '★ Karambit | Doppler',
         weaponType: 'Knife',
         rarity: 'Covert',
         marketHashName: '★ StatTrak™ Karambit | Doppler (Factory New)',
       );
-      expect(isMarketable(knife), isTrue);
+      expect(knife.isUnsellable, isFalse);
     });
 
-    test('returns false for the Valve-issued music kit', () {
+    test('is true for the Valve-issued music kit', () {
       // Music Kit | Valve, CS:GO is the default music kit that ships
       // with every account — Steam Market refuses to list it.
       final kit = makeItem(
@@ -87,10 +133,10 @@ void main() {
         marketHashName: 'Music Kit | Valve, CS:GO',
         wear: null,
       );
-      expect(isMarketable(kit), isFalse);
+      expect(kit.isUnsellable, isTrue);
     });
 
-    test('returns true for a different music kit (non-Valve)', () {
+    test('is false for a different music kit (non-Valve)', () {
       // Make sure the exact-match exclusion above doesn't accidentally
       // exclude every music kit.
       final kit = makeItem(
@@ -99,7 +145,7 @@ void main() {
         marketHashName: 'Music Kit | Daniel Sadowski, Crimson Assault',
         wear: null,
       );
-      expect(isMarketable(kit), isTrue);
+      expect(kit.isUnsellable, isFalse);
     });
 
   });
@@ -124,6 +170,7 @@ void main() {
         makeItem(id: '1', marketHashName: 'AK-47 | Redline (Field-Tested)'),
         makeItem(
           id: '2',
+          weaponType: 'Collectible',
           rarity: 'Extraordinary',
           marketHashName: '5 Year Veteran Coin',
           wear: null,
@@ -139,6 +186,7 @@ void main() {
       final items = [
         makeItem(
           id: '1',
+          weaponType: 'Collectible',
           rarity: 'Extraordinary',
           marketHashName: '5 Year Veteran Coin',
           wear: null,
