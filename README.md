@@ -1,4 +1,4 @@
-# CS2 Portfolio Manager
+# de_portfolio
 
 Track what your Counter-Strike 2 inventory is worth. See every item's Steam Market and CSFloat price, how prices have moved, and what's inside your storage units, all in one Android app.
 
@@ -13,7 +13,7 @@ Track what your Counter-Strike 2 inventory is worth. See every item's Steam Mark
 - **Storage units**: see what's inside each one and what it's worth
 - **Search**: look up any CS2 item, check its prices, and compare items side by side
 - **Case info**: see which cases still drop and what's inside them
-- **Prices stay fresh**: they refresh automatically in the background
+- **Prices stay fresh**: they update by themselves every few hours, and you can fetch them yourself any time
 
 ## Install
 
@@ -25,7 +25,7 @@ Track what your Counter-Strike 2 inventory is worth. See every item's Steam Mark
 
 1. Tap **Sign in with Steam**. You sign in on Steam's own page, so the app never sees your password.
 2. Optional: add your CSFloat API key in **Settings** to see CSFloat prices (csfloat.com → Profile → Developer).
-3. Pull down on the inventory to refresh it any time.
+3. Tap the refresh button on the **Inventory** tab to load new items any time.
 
 ## Updating
 

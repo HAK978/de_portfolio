@@ -69,8 +69,8 @@ class StorageService {
       final data = jsonDecode(response.body) as Map<String, dynamic>;
       return StorageStatus(
         reachable: true,
-        steamConnected: data['steam'] as bool? ?? false,
-        gcConnected: data['gc'] as bool? ?? false,
+        ready: data['ready'] as bool? ?? false,
+        ownerInGame: data['ownerInGame'] as bool? ?? false,
         displayName: data['displayName'] as String? ?? '',
         steamId: data['steamId'] as String?,
       );
@@ -129,7 +129,7 @@ class StorageService {
     return CS2Item(
       id: map['id'] as String? ?? '',
       name: map['name'] as String? ?? 'Unknown',
-      weaponType: _extractWeaponType(map['name'] as String? ?? ''),
+      weaponType: map['type'] as String? ?? 'Other',
       skinName: _extractSkinName(map['name'] as String? ?? ''),
       wear: map['wear'] as String?,
       rarity: map['rarity'] as String? ?? 'Consumer Grade',
@@ -174,20 +174,6 @@ class StorageService {
     return result;
   }
 
-  String _extractWeaponType(String name) {
-    final pipeIdx = name.indexOf(' | ');
-    if (pipeIdx > 0) {
-      var prefix = name.substring(0, pipeIdx);
-      // Strip ★ and StatTrak™ prefixes
-      prefix = prefix.replaceAll('★ ', '').replaceAll('StatTrak™ ', '');
-      return prefix;
-    }
-    if (name.startsWith('Sticker')) return 'Sticker';
-    if (name.startsWith('Music Kit')) return 'Music Kit';
-    if (name.contains('Case')) return 'Container';
-    return 'Other';
-  }
-
   String _extractSkinName(String name) {
     final pipeIdx = name.indexOf(' | ');
     if (pipeIdx > 0) return name.substring(pipeIdx + 3);
@@ -198,8 +184,11 @@ class StorageService {
 /// Connection status of the storage service.
 class StorageStatus {
   final bool reachable;
-  final bool steamConnected;
-  final bool gcConnected;
+  /// Whether the server can read storage units right now. It only joins CS2
+  /// when asked, so being out of the game is normal.
+  final bool ready;
+  /// The server stays out of the way while its owner is in a game.
+  final bool ownerInGame;
   final String displayName;
   /// SteamID64 of the account the VM is logged in to (null on older
   /// servers). Floats are only applied to that account's inventory.
@@ -210,14 +199,14 @@ class StorageStatus {
 
   const StorageStatus({
     required this.reachable,
-    this.steamConnected = false,
-    this.gcConnected = false,
+    this.ready = false,
+    this.ownerInGame = false,
     this.displayName = '',
     this.steamId,
     this.unauthorized = false,
   });
 
-  bool get isReady => reachable && steamConnected && gcConnected;
+  bool get isReady => reachable && ready;
 }
 
 /// Metadata about a storage unit before fetching its contents.

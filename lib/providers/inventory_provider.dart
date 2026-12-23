@@ -5,10 +5,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../models/cs2_item.dart';
+import '../models/item_filters.dart';
 import '../models/storage_unit.dart';
 import '../services/steam_api_service.dart';
 import '../services/storage_service.dart' show FloatData;
 import 'auth_provider.dart'; // for firestoreServiceProvider
+import 'server_prices_provider.dart';
 import 'storage_provider.dart';
 
 /// Holds the Steam ID the user wants to view.
@@ -150,6 +152,9 @@ class InventoryNotifier extends AsyncNotifier<List<CS2Item>> {
   Future<List<CS2Item>> build() async {
     final steamId = ref.watch(steamIdProvider);
     debugPrint('InventoryNotifier.build() called, steamId: "$steamId"');
+    // Items already loaded when new server prices arrive. Items that finish
+    // loading later get them through _withServerPrices().
+    ref.listen(serverPricesProvider, (_, _) => _applyServerPrices());
     if (steamId.isEmpty) return [];
 
     final service = ref.read(steamApiServiceProvider);
@@ -158,7 +163,7 @@ class InventoryNotifier extends AsyncNotifier<List<CS2Item>> {
     final cached = await service.loadInventoryCache(steamId);
     if (cached != null) {
       debugPrint('Loaded ${cached.length} items from local cache');
-      return cached;
+      return _withServerPrices(cached);
     }
 
     // No local cache — try Firestore (only if authenticated)
@@ -170,7 +175,7 @@ class InventoryNotifier extends AsyncNotifier<List<CS2Item>> {
           debugPrint('Loaded ${cloudItems.length} items from Firestore');
           // Save to local cache so next startup is faster
           await service.saveInventoryCache(steamId, cloudItems);
-          return cloudItems;
+          return _withServerPrices(cloudItems);
         }
       } catch (e) {
         debugPrint('Firestore load failed (offline?): $e');
@@ -194,13 +199,22 @@ class InventoryNotifier extends AsyncNotifier<List<CS2Item>> {
     };
 
     try {
-      final items = await service.fetchInventory(steamId);
+      final fetched = await service.fetchInventory(steamId);
       if (service.wasCancelled) {
         debugPrint('Inventory fetch cancelled — restoring previous cache');
         final oldCache = await service.loadInventoryCache(steamId);
         return oldCache ?? [];
       }
-      debugPrint('Fetched ${items.length} items from Steam');
+      debugPrint('Fetched ${fetched.length} items from Steam');
+      // Steam's inventory comes without prices, so keep the ones we have.
+      final known = {
+        for (final item in state.asData?.value ?? const <CS2Item>[]) item.marketHashName: item,
+      };
+      final items = _withServerPrices([
+        for (final item in fetched)
+          if (known[item.marketHashName] case final old?) item.withPricesOf(old) else item,
+      ]);
+      await service.saveInventoryCache(steamId, items);
       _syncToFirestore(steamId, items, removeMissing: true);
       // Auto-fetch floats from GC in the background after inventory loads
       Future.microtask(() => fetchInventoryFloats());
@@ -229,6 +243,7 @@ class InventoryNotifier extends AsyncNotifier<List<CS2Item>> {
   /// When true, also writes to disk cache and syncs to Firestore.
   /// Call with persist:false during streaming, persist:true at the end.
   void updatePrices(Map<String, double> prices, {bool persist = true}) {
+    final now = DateTime.now();
     final items = state.when(
       data: (items) => items,
       loading: () => null,
@@ -239,7 +254,7 @@ class InventoryNotifier extends AsyncNotifier<List<CS2Item>> {
     final updatedItems = items.map((item) {
       final price = prices[item.marketHashName];
       if (price != null) {
-        return item.copyWith(currentPrice: price);
+        return item.copyWith(currentPrice: price, pricedAt: now);
       }
       return item;
     }).toList();
@@ -257,6 +272,7 @@ class InventoryNotifier extends AsyncNotifier<List<CS2Item>> {
   ///
   /// Same [persist] logic as [updatePrices].
   void updateCsfloatPrices(Map<String, double> prices, {bool persist = true}) {
+    final now = DateTime.now();
     final items = state.when(
       data: (items) => items,
       loading: () => null,
@@ -267,7 +283,7 @@ class InventoryNotifier extends AsyncNotifier<List<CS2Item>> {
     final updatedItems = items.map((item) {
       final price = prices[item.marketHashName];
       if (price != null) {
-        return item.copyWith(csfloatPrice: price);
+        return item.copyWith(csfloatPrice: price, pricedAt: now);
       }
       return item;
     }).toList();
@@ -281,71 +297,18 @@ class InventoryNotifier extends AsyncNotifier<List<CS2Item>> {
     }
   }
 
-  /// Pulls server-maintained prices (currentPrice, csfloatPrice,
-  /// priceChange24h) from Firestore and merges them into the loaded
-  /// items, so the app shows the daily server-refreshed values without
-  /// requiring a manual fetch. The manual fetch flow still works and
-  /// overrides these afterward.
-  ///
-  /// Fire-and-forget: called on app open. No-ops if the user isn't
-  /// authenticated. Only non-null server values overwrite existing ones.
-  /// The same download also prices storage-unit items, which the server
-  /// job covers via their synced names.
-  Future<void> applyServerPrices() async {
-    // Nothing loaded means nothing to price. This also keeps Firebase out of
-    // the picture when it isn't configured (tests, offline mode).
-    final hasInventory = state.asData?.value.isNotEmpty ?? false;
-    if (!hasInventory && ref.read(storageProvider).units.isEmpty) return;
-
-    final requestedSteamId = ref.read(steamIdProvider);
-    try {
-      final firestore = ref.read(firestoreServiceProvider);
-      if (!firestore.isAuthenticated) return;
-      final serverPrices = await firestore.loadServerPrices();
-      if (serverPrices.isEmpty || !ref.mounted) return;
-
-      ref.read(storageProvider.notifier).applyServerPrices(serverPrices);
-
-      // Merge into the current state after the await, preserving newer floats
-      // and quantities. Ignore responses for an account that has changed.
-      if (ref.read(steamIdProvider) != requestedSteamId) return;
-      final currentItems = state.asData?.value;
-      if (currentItems == null || currentItems.isEmpty) return;
-      var anyApplied = false;
-      final updatedItems = currentItems.map((item) {
-        final sp = serverPrices[item.marketHashName];
-        if (sp == null) return item;
-
-        final newCurrent = sp.currentPrice ?? item.currentPrice;
-        final newCsfloat = sp.csfloatPrice ?? item.csfloatPrice;
-        final newChange = sp.priceChange24h;
-        final newChange7d = sp.priceChange7d;
-        final newChange30d = sp.priceChange30d;
-
-        if (newCurrent != item.currentPrice ||
-            newCsfloat != item.csfloatPrice ||
-            newChange != item.priceChange24h ||
-            newChange7d != item.priceChange7d ||
-            newChange30d != item.priceChange30d) {
-          anyApplied = true;
-          return item.copyWith(
-            currentPrice: newCurrent,
-            csfloatPrice: newCsfloat,
-            priceChange24h: newChange,
-            priceChange7d: newChange7d,
-            priceChange30d: newChange30d,
-          );
-        }
-        return item;
-      }).toList();
-
-      if (!anyApplied) return;
-      state = AsyncValue.data(updatedItems);
-      _updateCache(updatedItems);
-    } catch (e) {
-      debugPrint('applyServerPrices failed: $e');
-    }
+  /// Gives the loaded items the server's latest prices.
+  void _applyServerPrices() {
+    final items = state.asData?.value;
+    if (items == null) return;
+    final updated = _withServerPrices(items);
+    if (identical(updated, items)) return;
+    state = AsyncValue.data(updated);
+    _updateCache(updated);
   }
+
+  List<CS2Item> _withServerPrices(List<CS2Item> items) =>
+      ref.read(serverPricesProvider)?.applyToAll(items) ?? items;
 
   /// Saves current inventory state to cache (preserves prices).
   Future<void> _updateCache(List<CS2Item> items) async {
@@ -394,7 +357,7 @@ class InventoryNotifier extends AsyncNotifier<List<CS2Item>> {
     if (steamId.isEmpty || (state.asData?.value.isEmpty ?? true)) return;
 
     try {
-      final service = ref.read(storageServiceProvider);
+      final service = await storageServiceWithKey(ref);
       final status = await service.getStatus();
       if (status.steamId != steamId) return;
       final floatsMap = await service.getInventoryFloats();
@@ -531,12 +494,13 @@ final totalItemCountProvider = Provider<int>((ref) {
   return invCount + storCount;
 });
 
-/// The category options shown in the Top Movers filter chips. "All"
-/// means no category filter. The rest match CS2Item.weaponType values.
-const moverCategories = [
-  'All', 'Rifle', 'Pistol', 'SMG', 'Shotgun', 'Machine Gun',
-  'Knife', 'Gloves', 'Container', 'Sticker', 'Agent', 'Patch', 'Graffiti',
-];
+/// The item types you own, for the Top Movers filter chips. "All" means no
+/// filter.
+final moverCategoriesProvider = Provider<List<String>>((ref) {
+  final types = ref.watch(mainInventoryProvider).map((i) => i.weaponType);
+  final selected = ref.watch(moversFilterProvider).category;
+  return ['All', ...filterOptions(steamItemTypes, types, {selected})];
+});
 
 /// Per-unit dollar change over 24h, reconstructed from the current price
 /// and the percent change: baseline = current / (1 + pct/100), and the

@@ -1,15 +1,14 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:path_provider/path_provider.dart';
+import 'package:intl/intl.dart';
 
 import '../../models/cs2_item.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/inventory_provider.dart';
 import '../../providers/price_history_provider.dart';
 import '../../providers/price_provider.dart';
+import '../../providers/server_prices_provider.dart';
 import '../../providers/storage_provider.dart';
 import '../../services/firestore_service.dart';
 import '../../widgets/item_card.dart';
@@ -27,13 +26,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    // Auto-refresh prices on app open if last fetch was >24h ago
+    // Pick up new server prices if there are any. The ones from startup load
+    // by themselves; see serverPricesProvider.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      ref.read(priceFetchProvider.notifier).autoRefreshIfStale();
-      // Pull server-refreshed prices (current, CSFloat, 24h change) into
-      // the loaded items so the app shows up-to-date values on open
-      // without requiring a manual fetch.
-      ref.read(inventoryProvider.notifier).applyServerPrices();
+      ref.read(serverPricesProvider.notifier).refresh();
     });
   }
 
@@ -60,7 +56,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       return Scaffold(
         appBar: AppBar(
           title: const Text(
-            'CS2 Portfolio',
+            'de_portfolio',
             style: TextStyle(fontWeight: FontWeight.w700),
           ),
           actions: [
@@ -114,7 +110,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       loading: () => Scaffold(
         appBar: AppBar(
           title: const Text(
-            'CS2 Portfolio',
+            'de_portfolio',
             style: TextStyle(fontWeight: FontWeight.w700),
           ),
           actions: [
@@ -156,7 +152,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       error: (error, stack) => Scaffold(
         appBar: AppBar(
           title: const Text(
-            'CS2 Portfolio',
+            'de_portfolio',
             style: TextStyle(fontWeight: FontWeight.w700),
           ),
           actions: [
@@ -246,7 +242,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text(
-          'CS2 Portfolio',
+          'de_portfolio',
           style: TextStyle(fontWeight: FontWeight.w700),
         ),
         actions: [
@@ -602,6 +598,7 @@ class _MoversControlsState extends ConsumerState<_MoversControls> {
   Widget build(BuildContext context) {
     final filter = ref.watch(moversFilterProvider);
     final notifier = ref.read(moversFilterProvider.notifier);
+    final categories = ref.watch(moverCategoriesProvider);
 
     // Keep the text field in sync with slider-driven changes, but don't
     // overwrite what the user is actively typing.
@@ -671,10 +668,10 @@ class _MoversControlsState extends ConsumerState<_MoversControls> {
           height: 36,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
-            itemCount: moverCategories.length,
+            itemCount: categories.length,
             separatorBuilder: (_, _) => const SizedBox(width: 8),
             itemBuilder: (context, i) {
-              final cat = moverCategories[i];
+              final cat = categories[i];
               return ChoiceChip(
                 label: Text(cat),
                 selected: filter.category == cat,
@@ -706,6 +703,8 @@ class _NoMoversHint extends StatelessWidget {
   }
 }
 
+/// When the prices are from: the server's last refresh, or your own last fetch
+/// if that's newer.
 class _LastUpdatedLabel extends ConsumerStatefulWidget {
   const _LastUpdatedLabel();
 
@@ -714,73 +713,48 @@ class _LastUpdatedLabel extends ConsumerStatefulWidget {
 }
 
 class _LastUpdatedLabelState extends ConsumerState<_LastUpdatedLabel> {
-  String _label = '';
+  DateTime? _ownFetch;
 
   @override
   void initState() {
     super.initState();
-    _load();
+    _loadOwnFetch();
   }
 
-  Future<void> _load() async {
-    try {
-      // The displayed time is the most recent of: the server's last
-      // price refresh (every 4h) and any local manual fetch. Prices now
-      // come primarily from the server, so this usually reflects that.
-      DateTime? dt;
+  Future<void> _loadOwnFetch() async {
+    final time = await loadLastPriceFetchTimestamp();
+    if (mounted) setState(() => _ownFetch = time);
+  }
 
-      final serverTime = await ref.read(firestoreServiceProvider).loadPriceRefreshTime();
-      if (serverTime != null) dt = serverTime;
-
-      final dir = await getApplicationDocumentsDirectory();
-      final file = File('${dir.path}/last_price_fetch.txt');
-      if (file.existsSync()) {
-        final ts = int.tryParse(await file.readAsString());
-        if (ts != null) {
-          final localDt = DateTime.fromMillisecondsSinceEpoch(ts);
-          if (dt == null || localDt.isAfter(dt)) dt = localDt;
-        }
-      }
-
-      if (dt == null) return;
-
-      final now = DateTime.now();
-      final today = DateTime(now.year, now.month, now.day);
-      final yesterday = today.subtract(const Duration(days: 1));
-      final dtDay = DateTime(dt.year, dt.month, dt.day);
-
-      final hour = dt.hour;
-      final minute = dt.minute.toString().padLeft(2, '0');
-      final ampm = hour >= 12 ? 'PM' : 'AM';
-      final h = hour % 12 == 0 ? 12 : hour % 12;
-      final timeStr = '$h:$minute $ampm';
-
-      final String text;
-      if (dtDay == today) {
-        text = 'Prices updated today at $timeStr';
-      } else if (dtDay == yesterday) {
-        text = 'Prices updated yesterday at $timeStr';
-      } else {
-        final months = ['Jan','Feb','Mar','Apr','May','Jun',
-                        'Jul','Aug','Sep','Oct','Nov','Dec'];
-        text = 'Prices updated ${months[dt.month - 1]} ${dt.day} at $timeStr';
-      }
-      if (mounted) setState(() => _label = text);
-    } catch (_) {}
+  static String _describe(DateTime time) {
+    final now = DateTime.now();
+    final daysAgo = DateTime(now.year, now.month, now.day)
+        .difference(DateTime(time.year, time.month, time.day))
+        .inHours / 24; // days can be 23 or 25 hours long
+    final day = switch (daysAgo.round()) {
+      0 => 'today',
+      1 => 'yesterday',
+      _ => DateFormat('MMM d').format(time),
+    };
+    return '$day at ${DateFormat('h:mm a').format(time)}';
   }
 
   @override
   Widget build(BuildContext context) {
     ref.listen(priceFetchProvider, (prev, next) {
-      if (next.isDone && prev?.isDone != true) _load();
+      if (next.isDone && prev?.isDone != true) _loadOwnFetch();
     });
     ref.listen(csfloatFetchProvider, (prev, next) {
-      if (next.isDone && prev?.isDone != true) _load();
+      if (next.isDone && prev?.isDone != true) _loadOwnFetch();
     });
 
-    if (_label.isEmpty) return const SizedBox.shrink();
+    // Only counts once the server's prices are on screen.
+    final server = ref.watch(serverPricesProvider)?.refreshedAt;
+    final own = _ownFetch;
+    final latest = server == null || (own != null && own.isAfter(server)) ? own : server;
+    if (latest == null) return const SizedBox.shrink();
     return Text(
-      _label,
+      'Prices updated ${_describe(latest)}',
       style: TextStyle(color: Colors.grey[600], fontSize: 11),
     );
   }

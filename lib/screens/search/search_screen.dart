@@ -126,6 +126,16 @@ class SearchCapsuleFilterNotifier extends Notifier<Set<String>> {
   void clear() => state = {};
 }
 
+/// Whether any filter is on.
+final hasSearchFiltersProvider = Provider<bool>((ref) =>
+    ref.watch(searchRarityFilterProvider).isNotEmpty ||
+    ref.watch(searchWeaponTypeFilterProvider).isNotEmpty ||
+    ref.watch(searchWearFilterProvider).isNotEmpty ||
+    ref.watch(searchCollectionFilterProvider).isNotEmpty ||
+    ref.watch(searchQualityFilterProvider).isNotEmpty ||
+    ref.watch(searchContainerTypeFilterProvider).isNotEmpty ||
+    ref.watch(searchCapsuleFilterProvider).isNotEmpty);
+
 /// Every capsule present in the loaded catalog, sorted by name.
 final availableCapsulesProvider = Provider<List<String>>((ref) {
   final items = _currentCatalogItems(ref);
@@ -247,15 +257,7 @@ final filteredSearchResultsProvider = Provider<List<CS2Item>>((ref) {
   final tokens =
       query.split(RegExp(r'\s+')).where((t) => t.isNotEmpty).toList();
 
-  final noInput = tokens.isEmpty &&
-      rarity.isEmpty &&
-      weapon.isEmpty &&
-      wear.isEmpty &&
-      collection.isEmpty &&
-      quality.isEmpty &&
-      containerType.isEmpty &&
-      capsules.isEmpty;
-  if (noInput) return const [];
+  if (tokens.isEmpty && !ref.watch(hasSearchFiltersProvider)) return const [];
 
   final out = <CS2Item>[];
   for (final item in items) {
@@ -467,16 +469,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     super.dispose();
   }
 
-  bool _hasActiveFilters() {
-    return ref.read(searchRarityFilterProvider).isNotEmpty ||
-        ref.read(searchWeaponTypeFilterProvider).isNotEmpty ||
-        ref.read(searchWearFilterProvider).isNotEmpty ||
-        ref.read(searchCollectionFilterProvider).isNotEmpty ||
-        ref.read(searchQualityFilterProvider).isNotEmpty ||
-        ref.read(searchContainerTypeFilterProvider).isNotEmpty ||
-        ref.read(searchCapsuleFilterProvider).isNotEmpty;
-  }
-
   void _showFilterSheet() {
     showModalBottomSheet(
       context: context,
@@ -506,14 +498,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final catalogAsync = ref.watch(cs2DatabaseProvider);
     final query = ref.watch(searchCatalogQueryProvider).trim().toLowerCase();
 
-    // Watch filters so the app bar badge rebuilds when they change.
-    ref.watch(searchRarityFilterProvider);
-    ref.watch(searchWeaponTypeFilterProvider);
-    ref.watch(searchWearFilterProvider);
-    ref.watch(searchCollectionFilterProvider);
-    ref.watch(searchQualityFilterProvider);
-    ref.watch(searchContainerTypeFilterProvider);
-    ref.watch(searchCapsuleFilterProvider);
+    final hasFilters = ref.watch(hasSearchFiltersProvider);
     final currentSort = ref.watch(searchSortProvider);
 
     // Prices are fetched only when the user taps the "Load prices"
@@ -526,7 +511,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         actions: [
           IconButton(
             icon: Badge(
-              isLabelVisible: _hasActiveFilters(),
+              isLabelVisible: hasFilters,
               smallSize: 8,
               child: const Icon(Icons.filter_list),
             ),
@@ -799,14 +784,9 @@ class _ResultList extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final filtered = ref.watch(filteredSearchResultsProvider);
-    final hasActiveFilters =
-        ref.watch(searchRarityFilterProvider).isNotEmpty ||
-            ref.watch(searchWeaponTypeFilterProvider).isNotEmpty ||
-            ref.watch(searchWearFilterProvider).isNotEmpty ||
-            ref.watch(searchCollectionFilterProvider).isNotEmpty;
 
     // No query AND no filters → show recent history / help text.
-    if (!hasQuery && !hasActiveFilters) {
+    if (!hasQuery && !ref.watch(hasSearchFiltersProvider)) {
       return _RecentSection(items: allItems, onTap: onTap);
     }
 

@@ -1,6 +1,6 @@
 {
   "name": "cs2-portfolio-functions",
-  "description": "Cloud Functions for CS2 Portfolio Manager",
+  "description": "Cloud Functions for de_portfolio",
   "scripts": {
     "build": "tsc",
     "serve": "npm run build && firebase emulators:start --only functions",

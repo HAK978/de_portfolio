@@ -6,8 +6,8 @@ import 'package:de_portfolio/main.dart';
 void main() {
   testWidgets('App launches without crashing', (WidgetTester tester) async {
     await tester.pumpWidget(
-      const ProviderScope(child: CS2PortfolioApp()),
+      const ProviderScope(child: DePortfolioApp()),
     );
-    expect(find.text('CS2 Portfolio'), findsOneWidget);
+    expect(find.text('de_portfolio'), findsOneWidget);
   });
 }

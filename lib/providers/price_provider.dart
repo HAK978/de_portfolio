@@ -176,25 +176,6 @@ class PriceFetchNotifier extends Notifier<PriceFetchState> {
     _subscription = null;
     state = state.copyWith(isFetching: false);
   }
-
-  /// Auto-fetches prices if the last fetch was more than 24 hours ago.
-  Future<void> autoRefreshIfStale() async {
-    if (state.isFetching) return;
-    try {
-      final dir = await getApplicationDocumentsDirectory();
-      final file = File('${dir.path}/last_price_fetch.txt');
-      if (file.existsSync()) {
-        final ts = int.tryParse(await file.readAsString()) ?? 0;
-        final age = DateTime.now().millisecondsSinceEpoch - ts;
-        if (age < const Duration(hours: 24).inMilliseconds) return;
-      }
-      debugPrint('[Prices] Cache stale — auto-refreshing inventory prices');
-      fetchPrices();
-    } catch (e) {
-      debugPrint('[Prices] Auto-refresh check failed: $e');
-    }
-  }
-
 }
 
 /// Saves the current time as the last price fetch timestamp.
@@ -205,6 +186,17 @@ Future<void> saveLastPriceFetchTimestamp() async {
     await File('${dir.path}/last_price_fetch.txt')
         .writeAsString(DateTime.now().millisecondsSinceEpoch.toString());
   } catch (_) {}
+}
+
+/// When you last fetched prices yourself, or null if you never have.
+Future<DateTime?> loadLastPriceFetchTimestamp() async {
+  try {
+    final dir = await getApplicationDocumentsDirectory();
+    final saved = await File('${dir.path}/last_price_fetch.txt').readAsString();
+    return DateTime.fromMillisecondsSinceEpoch(int.parse(saved));
+  } catch (_) {
+    return null;
+  }
 }
 
 /// True if Steam Market is being fetched anywhere (inventory or storage).

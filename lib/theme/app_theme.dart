@@ -17,10 +17,10 @@ class CS2Colors {
     return switch (rarity.toLowerCase()) {
       'consumer grade' || 'consumer' => consumerGrade,
       'industrial grade' || 'industrial' => industrialGrade,
-      'mil-spec' || 'mil-spec grade' => milSpec,
-      'restricted' => restricted,
-      'classified' => classified,
-      'covert' => covert,
+      'mil-spec' || 'mil-spec grade' || 'high grade' || 'distinguished' => milSpec,
+      'restricted' || 'remarkable' || 'exceptional' => restricted,
+      'classified' || 'exotic' || 'superior' => classified,
+      'covert' || 'master' => covert,
       'extraordinary' || 'contraband' => extraordinary,
       _ => consumerGrade,
     };

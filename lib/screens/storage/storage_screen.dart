@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 
 import '../../models/cs2_collections.dart';
 import '../../models/cs2_item.dart';
+import '../../models/item_filters.dart';
 import '../../models/storage_unit.dart';
 import '../../providers/price_provider.dart';
 import '../../providers/storage_provider.dart';
@@ -633,12 +634,14 @@ class _ConnectionPanel extends ConsumerWidget {
                       Expanded(
                         child: Text(
                           status.isReady
-                              ? 'GC Connected'
+                              ? 'Connected'
                               : status.unauthorized
                                   ? 'Wrong API key — check Settings'
-                                  : status.reachable
-                                      ? 'Service up, GC disconnected'
-                                      : 'Service unreachable',
+                                  : status.ownerInGame
+                                      ? 'Paused while you\'re in a game'
+                                      : status.reachable
+                                          ? 'Signing in to Steam, try again soon'
+                                          : 'Service unreachable',
                           style: TextStyle(
                             color: Colors.grey[300],
                             fontSize: 13,
@@ -854,6 +857,7 @@ class _StorageFilterSheet extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final items = ref.watch(storageProvider).units.expand((unit) => unit.items);
     final currentRarity = ref.watch(_storageRarityProvider);
     final currentWeaponType = ref.watch(_storageWeaponTypeProvider);
     final currentWear = ref.watch(_storageWearProvider);
@@ -903,8 +907,7 @@ class _StorageFilterSheet extends ConsumerWidget {
           Wrap(
             spacing: 8,
             runSpacing: 4,
-            children: ['Extraordinary', 'Covert', 'Classified', 'Restricted', 'Mil-Spec',
-                'Industrial Grade', 'Consumer Grade']
+            children: filterOptions(steamRarities, items.map((i) => i.rarity), currentRarity)
                 .map((r) => FilterChip(
                       label: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -934,8 +937,7 @@ class _StorageFilterSheet extends ConsumerWidget {
           Wrap(
             spacing: 8,
             runSpacing: 4,
-            children: ['Rifle', 'Pistol', 'SMG', 'Shotgun', 'Machine Gun',
-                'Knife', 'Gloves', 'Container', 'Sticker', 'Agent', 'Patch']
+            children: filterOptions(steamItemTypes, items.map((i) => i.weaponType), currentWeaponType)
                 .map((t) => FilterChip(
                       label: Text(t, style: const TextStyle(fontSize: 12)),
                       selected: currentWeaponType.contains(t),

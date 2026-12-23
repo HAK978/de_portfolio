@@ -1,13 +1,13 @@
 rules_version = '2';
 
-// Firestore Security Rules for CS2 Portfolio Manager
+// Firestore Security Rules for de_portfolio
 //
 // These rules control who can read/write data. Firebase Auth
 // provides the user's identity (request.auth.uid = their steamId).
 //
 // Firestore rules do NOT cascade: a rule on a document says nothing
 // about its subcollections, so each level gets its own match. Anything
-// not matched below is denied. Tests: functions/test/rules.emulator.test.js
+// not matched below is denied. Tests: functions/test/emulator/rules.test.js
 
 service cloud.firestore {
   match /databases/{database}/documents {

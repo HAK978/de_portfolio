@@ -8,12 +8,12 @@ import 'package:path_provider/path_provider.dart';
 import '../models/cs2_item.dart';
 import '../models/storage_unit.dart';
 import '../services/csfloat_service.dart';
-import '../services/firestore_service.dart' show ServerPriceData;
 import '../services/price_service.dart';
 import '../services/secure_setting.dart';
 import '../services/storage_service.dart';
 import 'auth_provider.dart';
 import 'price_provider.dart';
+import 'server_prices_provider.dart';
 
 /// The base URL for the storage service.
 final storageServiceUrlProvider = NotifierProvider<StorageServiceUrlNotifier, String>(
@@ -77,9 +77,16 @@ final storageServiceProvider = Provider<StorageService>((ref) {
   return StorageService(baseUrl: url, apiKey: apiKey.isNotEmpty ? apiKey : null);
 });
 
+/// The storage client, once the saved API key has loaded. Asking the server
+/// any earlier makes it answer "wrong key".
+Future<StorageService> storageServiceWithKey(Ref ref) async {
+  await ref.read(storageApiKeyProvider.notifier).loaded;
+  return ref.read(storageServiceProvider);
+}
+
 /// Connection status — checked when user taps "Connect".
 final storageStatusProvider = FutureProvider.autoDispose<StorageStatus>((ref) async {
-  final service = ref.read(storageServiceProvider);
+  final service = await storageServiceWithKey(ref);
   return service.getStatus();
 });
 
@@ -174,47 +181,15 @@ List<String> storageItemNamesForPricing(List<StorageUnit> units) {
       : names;
 }
 
-/// Applies server-refreshed prices and 24h/7d/30d changes to storage items,
-/// recomputing each changed unit's totals. Unchanged units are returned as
-/// the same objects. Returns null if nothing changed.
-List<StorageUnit>? applyServerPricesToUnits(
-  List<StorageUnit> units,
-  Map<String, ServerPriceData> prices,
-) {
+/// [units] with the server's prices and recomputed totals. Unchanged units are
+/// returned as the same objects. Returns null if nothing changed.
+List<StorageUnit>? applyServerPricesToUnits(List<StorageUnit> units, ServerPrices prices) {
   var anyChanged = false;
   final updated = units.map((unit) {
-    var unitChanged = false;
-    final items = unit.items.map((item) {
-      final sp = prices[item.marketHashName];
-      if (sp == null) return item;
-      final newCurrent = sp.currentPrice ?? item.currentPrice;
-      final newCsfloat = sp.csfloatPrice ?? item.csfloatPrice;
-      if (newCurrent == item.currentPrice &&
-          newCsfloat == item.csfloatPrice &&
-          sp.priceChange24h == item.priceChange24h &&
-          sp.priceChange7d == item.priceChange7d &&
-          sp.priceChange30d == item.priceChange30d) {
-        return item;
-      }
-      unitChanged = true;
-      return item.copyWith(
-        currentPrice: newCurrent,
-        csfloatPrice: newCsfloat,
-        priceChange24h: sp.priceChange24h,
-        priceChange7d: sp.priceChange7d,
-        priceChange30d: sp.priceChange30d,
-      );
-    }).toList();
-    if (!unitChanged) return unit;
+    final items = prices.applyToAll(unit.items);
+    if (identical(items, unit.items)) return unit;
     anyChanged = true;
-    return StorageUnit(
-      id: unit.id,
-      name: unit.name,
-      itemCount: unit.itemCount,
-      totalValue: items.fold(0.0, (sum, i) => sum + (i.currentPrice * i.quantity)),
-      totalCsfloatValue: items.fold(0.0, (sum, i) => sum + ((i.csfloatPrice ?? 0) * i.quantity)),
-      items: items,
-    );
+    return unit.withItems(items);
   }).toList();
   return anyChanged ? updated : null;
 }
@@ -245,6 +220,8 @@ class StorageNotifier extends Notifier<StorageState> {
         _syncedNames = null;
       }
     });
+    // Units that finish loading later pick the prices up themselves.
+    ref.listen(serverPricesProvider, (_, _) => _applyServerPrices());
     // Fire off async cache load — state starts empty, updates when cache loads
     _loadCachedUnits();
     return const StorageState();
@@ -267,16 +244,17 @@ class StorageNotifier extends Notifier<StorageState> {
     }
   }
 
-  /// Applies server-refreshed prices (loaded once on app open by
-  /// InventoryNotifier.applyServerPrices) to storage items, and saves the
-  /// caches of the units that changed.
-  Future<void> applyServerPrices(Map<String, ServerPriceData> prices) async {
+  /// Gives the loaded units the server's latest prices and saves the ones that
+  /// changed.
+  Future<void> _applyServerPrices() async {
+    final prices = ref.read(serverPricesProvider);
+    if (prices == null) return;
     final before = state.units;
     final updated = applyServerPricesToUnits(before, prices);
     if (updated == null) return;
     state = state.copyWith(units: updated);
     for (var i = 0; i < updated.length; i++) {
-      if (i >= before.length || !identical(updated[i], before[i])) {
+      if (!identical(updated[i], before[i])) {
         await _saveCache(updated[i].id, updated[i].items);
       }
     }
@@ -347,6 +325,7 @@ class StorageNotifier extends Notifier<StorageState> {
 
       if (units.isNotEmpty) {
         state = state.copyWith(units: units);
+        _applyServerPrices();
         syncItemNamesForPricing();
       }
     } catch (e) {
@@ -380,7 +359,7 @@ class StorageNotifier extends Notifier<StorageState> {
     state = state.copyWith(isLoading: true, error: null);
 
     try {
-      final service = ref.read(storageServiceProvider);
+      final service = await storageServiceWithKey(ref);
       final caskets = await service.getCaskets();
 
       // Preserve already-loaded contents
@@ -406,8 +385,8 @@ class StorageNotifier extends Notifier<StorageState> {
     }
   }
 
-  /// Fetch the contents of a specific storage unit.
-  /// Loads cached prices/images if available, does NOT auto-fetch prices.
+  /// Fetch the contents of a specific storage unit. They come without prices,
+  /// so this adds the saved ones and the server's.
   Future<void> fetchContents(String casketId) async {
     if (state.loadingCaskets.contains(casketId)) return;
 
@@ -416,68 +395,29 @@ class StorageNotifier extends Notifier<StorageState> {
     );
 
     try {
-      final service = ref.read(storageServiceProvider);
+      final service = await storageServiceWithKey(ref);
       final items = await service.getCasketContents(casketId);
 
       // Group by marketHashName and sum quantities
       final grouped = _groupItems(items);
 
-      // Apply cached prices/images if available
-      final cached = await _loadCache(casketId);
-      final withCached = _applyCachedData(grouped, cached);
+      final saved = _withSavedPrices(grouped, await _loadCache(casketId));
+      final priced = ref.read(serverPricesProvider)?.applyToAll(saved) ?? saved;
 
-      final totalValue = withCached.fold(
-          0.0, (sum, item) => sum + (item.currentPrice * item.quantity));
-      final totalCsfloatValue = withCached.fold(
-          0.0, (sum, item) => sum + ((item.csfloatPrice ?? 0) * item.quantity));
-
-      final updatedUnits = state.units.map((unit) {
-        if (unit.id == casketId) {
-          return StorageUnit(
-            id: unit.id,
-            name: unit.name,
-            itemCount: unit.itemCount,
-            totalValue: totalValue,
-            totalCsfloatValue: totalCsfloatValue,
-            items: withCached,
-          );
-        }
-        return unit;
-      }).toList();
+      final updatedUnits = [
+        for (final unit in state.units) unit.id == casketId ? unit.withItems(priced) : unit,
+      ];
 
       final newLoading = {...state.loadingCaskets}..remove(casketId);
       state = state.copyWith(units: updatedUnits, loadingCaskets: newLoading);
 
       // Save to cache so collection data persists across restarts
-      await _saveCache(casketId, withCached);
+      await _saveCache(casketId, priced);
       syncItemNamesForPricing();
-
-      // Auto-refresh prices if cache is older than 24 hours
-      if (await _isCacheStale(casketId)) {
-        debugPrint('[$casketId] Cache is stale — auto-refreshing prices');
-        fetchAllPrices(casketId);
-      }
     } catch (e) {
       debugPrint('Failed to fetch contents for $casketId: $e');
       final newLoading = {...state.loadingCaskets}..remove(casketId);
       state = state.copyWith(loadingCaskets: newLoading, error: e.toString());
-    }
-  }
-
-  /// Returns true if the stored cache is older than 24 hours.
-  Future<bool> _isCacheStale(String casketId) async {
-    try {
-      final dir = await getApplicationDocumentsDirectory();
-      final file = File('${dir.path}/$_cachePrefix$casketId.json');
-      if (!file.existsSync()) return false; // no cache = no items = don't auto-fetch
-      final content = await file.readAsString();
-      final data = jsonDecode(content) as Map<String, dynamic>;
-      final ts = data['timestamp'] as int?;
-      if (ts == null) return false;
-      final age = DateTime.now().millisecondsSinceEpoch - ts;
-      return age > const Duration(hours: 24).inMilliseconds;
-    } catch (_) {
-      return false;
     }
   }
 
@@ -605,6 +545,7 @@ class StorageNotifier extends Notifier<StorageState> {
           if (result == null) return item;
           return item.copyWith(
             currentPrice: result.price,
+            pricedAt: DateTime.now(),
             imageUrl: result.iconUrl != null
                 ? PriceService.buildImageUrl(result.iconUrl!)
                 : item.imageUrl,
@@ -686,7 +627,7 @@ class StorageNotifier extends Notifier<StorageState> {
         _mergeItemUpdates(casketId, (item) {
           final price = prices[item.marketHashName];
           if (price == null) return item;
-          return item.copyWith(csfloatPrice: price);
+          return item.copyWith(csfloatPrice: price, pricedAt: DateTime.now());
         }, recalcValue: true);
 
         final delta = fetched - lastFetched;
@@ -789,18 +730,14 @@ class StorageNotifier extends Notifier<StorageState> {
     }
   }
 
-  /// Applies cached prices/images to freshly fetched items.
-  List<CS2Item> _applyCachedData(List<CS2Item> items, Map<String, CS2Item> cached) {
-    if (cached.isEmpty) return items;
-
+  /// Adds the saved prices to freshly fetched items.
+  List<CS2Item> _withSavedPrices(List<CS2Item> items, Map<String, CS2Item> cached) {
     return items.map((item) {
-      final cachedItem = cached[item.marketHashName];
-      if (cachedItem == null) return item;
-
-      return item.copyWith(
-        currentPrice: cachedItem.currentPrice,
-        csfloatPrice: cachedItem.csfloatPrice,
-        imageUrl: cachedItem.imageUrl.isNotEmpty ? cachedItem.imageUrl : item.imageUrl,
+      final known = cached[item.marketHashName];
+      if (known == null) return item;
+      // The server's picture wins: versions before 1.3.2 saved dead links.
+      return item.withPricesOf(known).copyWith(
+        imageUrl: item.imageUrl.isEmpty ? known.imageUrl : null,
       );
     }).toList();
   }

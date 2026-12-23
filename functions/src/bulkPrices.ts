@@ -9,7 +9,7 @@
 export const BULK_PRICE_BASE = "https://prices.csgotrader.app/latest";
 
 export const APP_USER_AGENT =
-  "CS2PortfolioManager/1.3 (+https://github.com/HAK978/de_portfolio)";
+  "de_portfolio/1.3 (+https://github.com/HAK978/de_portfolio)";
 
 /**
  * A real file lists 30,000+ items. Anything far smaller is treated as a

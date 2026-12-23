@@ -20,4 +20,14 @@ class StorageUnit {
     this.totalCsfloatValue = 0.0,
     required this.items,
   });
+
+  /// This unit with new contents and recomputed totals.
+  StorageUnit withItems(List<CS2Item> items) => StorageUnit(
+    id: id,
+    name: name,
+    itemCount: itemCount,
+    totalValue: items.fold(0.0, (sum, i) => sum + i.currentPrice * i.quantity),
+    totalCsfloatValue: items.fold(0.0, (sum, i) => sum + (i.csfloatPrice ?? 0) * i.quantity),
+    items: items,
+  );
 }

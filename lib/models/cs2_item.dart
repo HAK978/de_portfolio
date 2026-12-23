@@ -18,6 +18,7 @@ class CS2Item {
   final double? priceChange24h; // percentage
   final double? priceChange7d; // null until 7 days of history are available
   final double? priceChange30d; // null until 30 days of history are available
+  final DateTime? pricedAt; // when the prices are from (null if saved before 1.3.2)
   final int quantity;
   final String location; // "inventory", "Storage Unit 1", etc.
   final String imageUrl;
@@ -41,6 +42,7 @@ class CS2Item {
     this.priceChange24h,
     this.priceChange7d,
     this.priceChange30d,
+    this.pricedAt,
     this.quantity = 1,
     this.location = 'inventory',
     required this.imageUrl,
@@ -70,6 +72,7 @@ class CS2Item {
     Object? priceChange24h = _unchanged,
     Object? priceChange7d = _unchanged,
     Object? priceChange30d = _unchanged,
+    DateTime? pricedAt,
     int? quantity,
     String? location,
     String? imageUrl,
@@ -93,6 +96,7 @@ class CS2Item {
       priceChange24h: identical(priceChange24h, _unchanged) ? this.priceChange24h : (priceChange24h as num?)?.toDouble(),
       priceChange7d: identical(priceChange7d, _unchanged) ? this.priceChange7d : (priceChange7d as num?)?.toDouble(),
       priceChange30d: identical(priceChange30d, _unchanged) ? this.priceChange30d : (priceChange30d as num?)?.toDouble(),
+      pricedAt: pricedAt ?? this.pricedAt,
       quantity: quantity ?? this.quantity,
       location: location ?? this.location,
       imageUrl: imageUrl ?? this.imageUrl,
@@ -102,6 +106,25 @@ class CS2Item {
       individualFloats: individualFloats ?? this.individualFloats,
     );
   }
+
+  /// This item with [other]'s prices. For freshly fetched items, which come
+  /// without any.
+  CS2Item withPricesOf(CS2Item other) => copyWith(
+    currentPrice: other.currentPrice,
+    csfloatPrice: other.csfloatPrice,
+    priceChange24h: other.priceChange24h,
+    priceChange7d: other.priceChange7d,
+    priceChange30d: other.priceChange30d,
+    pricedAt: other.pricedAt,
+  );
+
+  bool hasSamePricesAs(CS2Item other) =>
+      currentPrice == other.currentPrice &&
+      csfloatPrice == other.csfloatPrice &&
+      priceChange24h == other.priceChange24h &&
+      priceChange7d == other.priceChange7d &&
+      priceChange30d == other.priceChange30d &&
+      pricedAt == other.pricedAt;
 
   /// Converts this item to a JSON-compatible map for disk caching.
   Map<String, dynamic> toJson() => {
@@ -119,6 +142,7 @@ class CS2Item {
     'priceChange24h': priceChange24h,
     'priceChange7d': priceChange7d,
     'priceChange30d': priceChange30d,
+    'pricedAt': pricedAt?.millisecondsSinceEpoch,
     'quantity': quantity,
     'location': location,
     'imageUrl': imageUrl,
@@ -144,6 +168,9 @@ class CS2Item {
     priceChange24h: (json['priceChange24h'] as num?)?.toDouble(),
     priceChange7d: (json['priceChange7d'] as num?)?.toDouble(),
     priceChange30d: (json['priceChange30d'] as num?)?.toDouble(),
+    pricedAt: json['pricedAt'] == null
+        ? null
+        : DateTime.fromMillisecondsSinceEpoch(json['pricedAt'] as int),
     quantity: json['quantity'] as int? ?? 1,
     location: json['location'] as String? ?? 'inventory',
     imageUrl: json['imageUrl'] as String,

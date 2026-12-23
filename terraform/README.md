@@ -1,8 +1,8 @@
 # Terraform: GCP infra for cs2-storage
 
-This module describes the GCP resources running for the CS2 Portfolio
-Manager's storage-service backend. They were created with `gcloud`
-first, so to manage them with Terraform you import them (below):
+This module describes the GCP resources running for de_portfolio's
+storage-service backend. They were created with `gcloud` first, so to
+manage them with Terraform you import them (below):
 
 | Resource                              | Description                                     |
 |---------------------------------------|-------------------------------------------------|

@@ -14,7 +14,7 @@ initializeApp();
 export const steamLoginReturn = onRequest({invoker: "public"}, (_req, res) => {
   res.set("Cache-Control", "no-store");
   res.set("Referrer-Policy", "no-referrer");
-  res.status(200).send("Return to CS2 Portfolio to finish signing in.");
+  res.status(200).send("Return to de_portfolio to finish signing in.");
 });
 
 export const beginSteamLogin = onCall(

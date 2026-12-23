@@ -55,7 +55,7 @@ class FakeVm extends StorageService {
 
   @override
   Future<StorageStatus> getStatus() async =>
-      StorageStatus(reachable: true, steamConnected: true, steamId: vmSteamId);
+      StorageStatus(reachable: true, ready: true, steamId: vmSteamId);
 
   @override
   Future<Map<String, List<FloatData>>> getInventoryFloats() async {

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../models/cs2_collections.dart';
 import '../../models/cs2_item.dart';
+import '../../models/item_filters.dart';
 import '../../providers/inventory_provider.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/item_card.dart';
@@ -486,6 +487,7 @@ class _FilterSheet extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final items = ref.watch(mainInventoryProvider);
     final currentRarity = ref.watch(rarityFilterProvider);
     final currentWeaponType = ref.watch(weaponTypeFilterProvider);
     final currentWear = ref.watch(wearFilterProvider);
@@ -536,8 +538,7 @@ class _FilterSheet extends ConsumerWidget {
           Wrap(
             spacing: 8,
             runSpacing: 4,
-            children: ['Extraordinary', 'Covert', 'Classified', 'Restricted', 'Mil-Spec',
-                'Industrial Grade', 'Consumer Grade']
+            children: filterOptions(steamRarities, items.map((i) => i.rarity), currentRarity)
                 .map((r) => FilterChip(
                       label: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -567,8 +568,7 @@ class _FilterSheet extends ConsumerWidget {
           Wrap(
             spacing: 8,
             runSpacing: 4,
-            children: ['Rifle', 'Pistol', 'SMG', 'Shotgun', 'Machine Gun',
-                'Knife', 'Gloves', 'Container', 'Sticker', 'Agent', 'Patch']
+            children: filterOptions(steamItemTypes, items.map((i) => i.weaponType), currentWeaponType)
                 .map((t) => FilterChip(
                       label: Text(t, style: const TextStyle(fontSize: 12)),
                       selected: currentWeaponType.contains(t),

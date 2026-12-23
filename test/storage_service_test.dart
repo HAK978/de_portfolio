@@ -19,18 +19,30 @@ http.Response json(Object body, [int status = 200]) => http.Response(
 
 void main() {
   group('getStatus', () {
-    test('parses connection state and the VM\'s Steam account', () async {
+    test('is ready even when the server isn\'t in the game, which it joins on demand', () async {
       final status = await serviceReplying((_) => json({
             'steam': true,
             'gc': false,
+            'ready': true,
+            'ownerInGame': false,
             'displayName': 'Owner',
             'steamId': '76561198000000001',
           })).getStatus();
 
       expect(status.reachable, isTrue);
-      expect(status.steamConnected, isTrue);
-      expect(status.isReady, isFalse); // GC is on-demand
+      expect(status.isReady, isTrue);
       expect(status.steamId, '76561198000000001');
+    });
+
+    test('says when storage is paused because the owner is in a game', () async {
+      final status = await serviceReplying((_) => json({
+            'steam': true,
+            'gc': false,
+            'ready': false,
+            'ownerInGame': true,
+          })).getStatus();
+      expect(status.isReady, isFalse);
+      expect(status.ownerInGame, isTrue);
     });
 
     test('a wrong API key is reported as such, not as "unreachable"', () async {
@@ -91,6 +103,7 @@ void main() {
             'id': '9',
             'name': '★ StatTrak™ Karambit | Doppler',
             'marketHashName': '★ StatTrak™ Karambit | Doppler (Factory New)',
+            'type': 'Knife',
             'wear': 'Factory New',
             'rarity': 'Covert',
             'isStatTrak': true,
@@ -103,7 +116,7 @@ void main() {
     final knife = items.single;
     expect(knife.location, 'storage');
     expect(knife.marketHashName, '★ StatTrak™ Karambit | Doppler (Factory New)');
-    expect(knife.weaponType, 'Karambit');
+    expect(knife.weaponType, 'Knife'); // same names as the main inventory, so filters match
     expect(knife.skinName, 'Doppler');
     expect(knife.floatValue, 0.01);
     expect(knife.isStatTrak, isTrue);

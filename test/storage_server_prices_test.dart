@@ -4,6 +4,7 @@
 
 import 'package:de_portfolio/models/cs2_item.dart';
 import 'package:de_portfolio/models/storage_unit.dart';
+import 'package:de_portfolio/providers/server_prices_provider.dart';
 import 'package:de_portfolio/providers/storage_provider.dart';
 import 'package:de_portfolio/services/firestore_service.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -46,10 +47,10 @@ void main() {
   });
 
   group('applyServerPricesToUnits', () {
-    const prices = {
+    final prices = ServerPrices(refreshedAt: DateTime(2026, 12, 22, 15), byName: const {
       'Revolution Case': ServerPriceData(currentPrice: 0.5, csfloatPrice: 0.45, priceChange24h: 4.2),
       'Kilowatt Case': ServerPriceData(currentPrice: 1.2, priceChange24h: null),
-    };
+    });
 
     test('prices storage items and recomputes unit totals', () {
       final updated = applyServerPricesToUnits([

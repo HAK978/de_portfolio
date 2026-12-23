@@ -44,7 +44,7 @@ before(() => {
     const u = new URL(String(url));
     if (u.hostname !== 'prices.csgotrader.app') return realFetch(url, init);
     requested.push(u.pathname);
-    assert.ok(init.headers['User-Agent'].startsWith('CS2PortfolioManager/'), 'requests must identify the app');
+    assert.ok(init.headers['User-Agent'].startsWith('de_portfolio/'), 'requests must identify the app');
     const body = u.pathname.endsWith('/steam.json') ? steamFile : csfloatFile;
     return Response.json(body, {headers: {'last-modified': 'Tue, 27 Oct 2026 01:25:15 GMT'}});
   };

@@ -130,7 +130,7 @@ class UpdateNotifier extends Notifier<UpdateState> {
         InstallResult.needsPermission => UpdateState(
             status: UpdateStatus.needsPermission,
             release: release,
-            message: 'Allow "Install unknown apps" for CS2 Portfolio, then tap Install again.',
+            message: 'Allow "Install unknown apps" for de_portfolio, then tap Install again.',
           ),
       };
     } on UpdateException catch (e) {

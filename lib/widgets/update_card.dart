@@ -120,7 +120,7 @@ class UpdateCard extends ConsumerWidget {
               ],
             ),
             const SizedBox(height: 4),
-            Text('CS2 Portfolio Manager', style: muted),
+            Text('de_portfolio', style: muted),
             const SizedBox(height: 12),
             body,
           ],
