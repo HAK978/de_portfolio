@@ -5,7 +5,7 @@ import {onCall, onRequest, HttpsError} from "firebase-functions/v2/https";
 import {onSchedule} from "firebase-functions/v2/scheduler";
 import {LOGIN_TTL_MS, newSteamLogin, sessionKey, verifySteamAssertion} from "./steamAuth";
 import {updatePriceHistory} from "./priceHistory";
-import {fetchBulkFile, pickCsfloatPrice, pickSteamPrice, priceDocId} from "./bulkPrices";
+import {fetchBulkFile, pickCsfloatPrice, pickSteamPrice, priceDocId, steamAverages} from "./bulkPrices";
 
 initializeApp();
 
@@ -84,7 +84,8 @@ const HISTORY_SOURCE = "csgotrader-steam";
  *      CSFloat listing.
  *   2. Appends the Steam price to `priceHistory/{id}` (server-only, hourly
  *      samples, 31 days) and derives the 24h / 7d / 30d changes from it.
- *   3. Writes prices and changes to `prices/{id}`, which the app reads.
+ *   3. Writes prices, averages and changes to `prices/{id}`, which the app
+ *      reads.
  * Finally it stamps `meta/priceRefresh` with the run time and counts.
  */
 export const updatePriceChanges = onSchedule(
@@ -140,6 +141,7 @@ export const updatePriceChanges = onSchedule(
           Object.assign(update, {
             currentPrice: steamPrice.price,
             steamPriceWindow: steamPrice.window,
+            ...steamAverages(steam.items[name]),
             priceChange24h: result.priceChange24h,
             priceChange7d: result.priceChange7d,
             priceChange30d: result.priceChange30d,

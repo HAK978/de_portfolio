@@ -8,6 +8,7 @@ const {
   pickCsfloatPrice,
   pickSteamPrice,
   priceDocId,
+  steamAverages,
 } = require('../lib/bulkPrices');
 
 /** A bulk file with [extra] entries plus enough filler to look complete. */
@@ -37,6 +38,20 @@ describe('pickSteamPrice', () => {
     for (const entry of [undefined, null, 'x', {}, {last_24h: null, last_7d: 0}]) {
       assert.equal(pickSteamPrice(entry), null, JSON.stringify(entry));
     }
+  });
+});
+
+describe('steamAverages', () => {
+  test('gives the 7, 30 and 90-day averages', () => {
+    assert.deepEqual(
+      steamAverages({last_24h: 43.56, last_7d: 42.8, last_30d: 43.51, last_90d: 43.91}),
+      {steamAverage7d: 42.8, steamAverage30d: 43.51, steamAverage90d: 43.91});
+  });
+
+  test('periods without sales are null, never 0', () => {
+    const none = {steamAverage7d: null, steamAverage30d: null, steamAverage90d: null};
+    assert.deepEqual(steamAverages({last_7d: null, last_30d: 0, last_90d: 3}), {...none, steamAverage90d: 3});
+    for (const entry of [undefined, null, 'x', {}]) assert.deepEqual(steamAverages(entry), none);
   });
 });
 

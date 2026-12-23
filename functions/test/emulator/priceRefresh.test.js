@@ -86,6 +86,8 @@ test('prices every watched and inventory item from two bulk downloads', async ()
   assert.equal(redline.csfloatPrice, 1080);
   assert.equal(redline.priceChange24h, 10);
   assert.equal(redline.priceHistoryVersion, 2);
+  assert.deepEqual(
+    [redline.steamAverage7d, redline.steamAverage30d, redline.steamAverage90d], [1050, 1000, 990]);
 
   // A friend's item gets priced without the app writing anything.
   const howl = (await db.doc(`prices/${HOWL}`).get()).data();
@@ -93,6 +95,7 @@ test('prices every watched and inventory item from two bulk downloads', async ()
   assert.equal(howl.currentPrice, 4000);
   assert.equal(howl.csfloatPrice, 3800);
   assert.equal(howl.priceChange24h, null); // no history yet, so "unknown", not 0%
+  assert.deepEqual([howl.steamAverage7d, howl.steamAverage30d], [3900, null]);
 
   const rare = (await db.doc(`prices/${RARE}`).get()).data();
   assert.equal(rare.currentPrice, 250000);

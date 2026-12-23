@@ -45,6 +45,16 @@ export function pickSteamPrice(entry: unknown): {price: number; window: SteamWin
   return null;
 }
 
+/** The longer averages of one entry of steam.json, null where there were no sales. */
+export function steamAverages(entry: unknown) {
+  const windows = (entry && typeof entry === "object" ? entry : {}) as Record<string, unknown>;
+  return {
+    steamAverage7d: positive(windows.last_7d),
+    steamAverage30d: positive(windows.last_30d),
+    steamAverage90d: positive(windows.last_90d),
+  };
+}
+
 /** The lowest CSFloat listing for one entry of csfloat.json. */
 export function pickCsfloatPrice(entry: unknown): number | null {
   if (!entry || typeof entry !== "object") return null;
