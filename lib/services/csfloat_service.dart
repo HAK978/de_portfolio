@@ -32,6 +32,17 @@ class CsfloatRateLimit {
       'CsfloatRateLimit(remaining=$remaining/$limit, reset=$reset)';
 }
 
+/// CSFloat refused a request because the API key is missing or not valid.
+class CsfloatKeyException implements Exception {
+  const CsfloatKeyException();
+
+  static const message = 'CSFloat needs a valid API key. Get one at '
+      'csfloat.com → Profile → Developer and save it in Settings.';
+
+  @override
+  String toString() => message;
+}
+
 /// Fetches the lowest listing price for items on CSFloat Market.
 ///
 /// CSFloat is a peer-to-peer marketplace — prices represent what
@@ -41,7 +52,7 @@ class CsfloatRateLimit {
 /// Key differences from Steam Market:
 /// - Prices are in cents (350 = $3.50)
 /// - Not all items have listings (no one may be selling right now)
-/// - No auth required for reading listings
+/// - Reading listings needs an API key
 class CsfloatService {
   static const _baseUrl = 'https://csfloat.com/api/v1/listings';
   static const _delayBetweenRequests = Duration(milliseconds: 1000);
@@ -58,7 +69,18 @@ class CsfloatService {
   /// when [CsfloatRateLimit.remaining] gets low.
   CsfloatRateLimit? get lastRateLimit => _lastRateLimit;
 
+  bool _keyRejected = false;
+
+  /// Whether CSFloat refused the last request over the API key. [fetchPrice]
+  /// returns null then too, which would otherwise look like "no listings".
+  bool get keyRejected => _keyRejected;
+
   CsfloatService({this.apiKey});
+
+  /// CSFloat explains a refused key in JSON. Cloudflare, which sits in front
+  /// of it, answers 403 with a web page, and that says nothing about the key.
+  static bool _isKeyRejection(http.Response r) =>
+      (r.statusCode == 401 || r.statusCode == 403) && r.body.trimLeft().startsWith('{');
 
   /// Parse the x-ratelimit-* headers (present on every CSFloat response,
   /// including 429s and 405s) into [_lastRateLimit].
@@ -86,6 +108,7 @@ class CsfloatService {
       'limit': '1',
     });
 
+    _keyRejected = false;
     try {
       final headers = <String, String>{};
       if (apiKey != null) {
@@ -107,6 +130,7 @@ class CsfloatService {
         await Future.delayed(clamped);
         final retry = await http.get(uri, headers: headers);
         _parseRateLimitHeaders(retry);
+        _keyRejected = _isKeyRejection(retry);
         if (retry.statusCode == 200) {
           final price = _parsePriceFromResponse(retry.body);
           debugPrint('CSF RETRY ${price != null ? "OK \$${price.toStringAsFixed(2)}" : "NO LISTING"}: $marketHashName');
@@ -117,6 +141,7 @@ class CsfloatService {
       }
 
       if (response.statusCode != 200) {
+        _keyRejected = _isKeyRejection(response);
         debugPrint('CSF ERROR ${response.statusCode}: $marketHashName');
         return null;
       }
@@ -156,7 +181,8 @@ class CsfloatService {
   /// Fetches CSFloat prices for a list of items, yielding progress.
   ///
   /// Reuses the same PriceFetchProgress class from price_service.dart
-  /// so the UI can show the same progress pattern.
+  /// so the UI can show the same progress pattern. Ends with a
+  /// [CsfloatKeyException] if CSFloat doesn't accept the API key.
   Stream<PriceFetchProgress> fetchPrices(List<String> marketHashNames) async* {
     debugPrint('═══ CSFloat fetch start ═══');
     debugPrint('CSF API key: ${apiKey != null ? "YES" : "NO KEY"}');
@@ -209,6 +235,7 @@ class CsfloatService {
       }
 
       final price = await fetchPrice(name);
+      if (_keyRejected) throw const CsfloatKeyException();
 
       if (price != null) {
         prices[name] = price;

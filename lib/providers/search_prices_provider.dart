@@ -23,21 +23,27 @@ class SearchPrices {
   final Map<String, double?> csfloat;
   final Set<String> loading;
 
+  /// CSFloat refused the API key, so its prices are missing.
+  final bool csfloatKeyRejected;
+
   const SearchPrices({
     this.steam = const {},
     this.csfloat = const {},
     this.loading = const {},
+    this.csfloatKeyRejected = false,
   });
 
   SearchPrices copyWith({
     Map<String, double?>? steam,
     Map<String, double?>? csfloat,
     Set<String>? loading,
+    bool? csfloatKeyRejected,
   }) {
     return SearchPrices(
       steam: steam ?? this.steam,
       csfloat: csfloat ?? this.csfloat,
       loading: loading ?? this.loading,
+      csfloatKeyRejected: csfloatKeyRejected ?? this.csfloatKeyRejected,
     );
   }
 }
@@ -61,6 +67,16 @@ class SearchPricesNotifier extends Notifier<SearchPrices> {
     ref.keepAlive();
     ref.onDispose(() {
       _disposed = true;
+    });
+    // A new key can find the prices the old one couldn't.
+    ref.listen(csfloatApiKeyProvider, (_, _) {
+      state = state.copyWith(
+        csfloat: {
+          for (final entry in state.csfloat.entries)
+            if (entry.value != null) entry.key: entry.value,
+        },
+        csfloatKeyRejected: false,
+      );
     });
     // Seed from the shared disk caches so inventory-priced items
     // display immediately without any network round-trip.
@@ -150,7 +166,7 @@ class SearchPricesNotifier extends Notifier<SearchPrices> {
 
   Future<void> _drainCsfloat() async {
     _csfloatBusy = true;
-    await Future<void>.delayed(Duration.zero);
+    await ref.read(csfloatApiKeyProvider.notifier).loaded;
     final service = ref.read(csfloatServiceProvider);
     while (_csfloatQueue.isNotEmpty && !_disposed) {
       // Preflight throttle: if CSFloat told us we're nearly out of
@@ -175,6 +191,15 @@ class SearchPricesNotifier extends Notifier<SearchPrices> {
       try {
         final price = await service.fetchPrice(name);
         if (_disposed) return;
+        if (service.keyRejected) {
+          // Every other request would be refused too.
+          state = state.copyWith(
+            csfloat: {...state.csfloat, name: null, for (final other in _csfloatQueue) other: null},
+            csfloatKeyRejected: true,
+          );
+          _csfloatQueue.clear();
+          break;
+        }
         state = state.copyWith(
           csfloat: {...state.csfloat, name: price},
         );

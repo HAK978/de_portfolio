@@ -48,6 +48,8 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
 
   Future<void> _fetchPrices(CS2Item item) async {
     try {
+      await ref.read(csfloatApiKeyProvider.notifier).loaded;
+      if (!mounted) return;
       final priceService = ref.read(priceServiceProvider);
       final csfloatService = ref.read(csfloatServiceProvider);
 
@@ -314,6 +316,7 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
     // explicitly instead of rendering "$0.00".
     final steamMissing = showNotListed && item.currentPrice <= 0;
     final showCsfloat = item.csfloatPrice != null || showNotListed;
+    final keyRejected = ref.watch(csfloatServiceProvider).keyRejected;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -344,7 +347,9 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
               Text(
                 item.csfloatPrice != null
                     ? '\$${item.csfloatPrice!.toStringAsFixed(2)}'
-                    : 'No listings',
+                    : keyRejected
+                        ? 'Needs a valid API key (Settings)'
+                        : 'No listings',
                 style: TextStyle(
                   fontSize: item.csfloatPrice != null ? 22 : 16,
                   fontWeight: FontWeight.w700,

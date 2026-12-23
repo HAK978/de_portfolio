@@ -8,6 +8,7 @@ import '../../providers/search_compare_provider.dart';
 import '../../providers/search_history_provider.dart';
 import '../../providers/search_prices_provider.dart';
 import '../../services/case_pool.dart';
+import '../../services/csfloat_service.dart';
 import '../../theme/app_theme.dart';
 
 /// Holds the current search query for the Search tab.
@@ -587,6 +588,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           ),
           const _ActiveFilterChipsRow(),
           const _LoadPricesButton(),
+          const _CsfloatKeyNotice(),
           Expanded(
             child: catalogAsync.when(
               loading: () => const Center(
@@ -706,6 +708,24 @@ class _LoadPricesButton extends ConsumerWidget {
                   .read(searchPricesProvider.notifier)
                   .fetchForItems(results),
         ),
+      ),
+    );
+  }
+}
+
+/// Says why CSFloat prices are missing when the API key is missing or refused.
+class _CsfloatKeyNotice extends ConsumerWidget {
+  const _CsfloatKeyNotice();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final rejected = ref.watch(searchPricesProvider.select((p) => p.csfloatKeyRejected));
+    if (!rejected) return const SizedBox.shrink();
+    return const Padding(
+      padding: EdgeInsets.fromLTRB(16, 0, 16, 4),
+      child: Text(
+        CsfloatKeyException.message,
+        style: TextStyle(color: Colors.redAccent, fontSize: 12),
       ),
     );
   }
@@ -1200,6 +1220,7 @@ class _CompareSheet extends ConsumerWidget {
               ),
             ),
             if (items.isNotEmpty) const _CompareLoadPricesButton(),
+            const _CsfloatKeyNotice(),
             Expanded(
               child: items.isEmpty
                   ? Center(

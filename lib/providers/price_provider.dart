@@ -318,6 +318,8 @@ class CsfloatFetchNotifier extends Notifier<PriceFetchState> {
         // Also refresh CSFloat prices for all loaded storage units
         ref.read(storageProvider.notifier).fetchAllStorageCsfloatPrices();
       },
+      // Otherwise onDone runs as well, which clears the error again.
+      cancelOnError: true,
       onError: (error) {
         debugPrint('CSFloat fetch error: $error');
         state = state.copyWith(

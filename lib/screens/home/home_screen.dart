@@ -92,11 +92,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   icon: const Icon(Icons.login),
                   label: const Text('Sign in with Steam'),
                 ),
-                const SizedBox(height: 12),
-                TextButton(
-                  onPressed: () => context.push('/settings'),
-                  child: const Text('Or enter Steam ID manually'),
-                ),
               ],
             ),
           ),

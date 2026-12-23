@@ -19,22 +19,32 @@ class SettingsScreen extends ConsumerStatefulWidget {
 }
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
-  late TextEditingController _csfloatKeyController;
-  late TextEditingController _storageUrlController;
-  late TextEditingController _storageApiKeyController;
+  final _csfloatKeyController = TextEditingController();
+  final _storageUrlController = TextEditingController();
+  final _storageApiKeyController = TextEditingController();
+
+  /// Completes once the fields show the saved values, which take a moment to
+  /// load. Saving waits for it: a field that only looks empty must not erase
+  /// what's saved.
+  late final Future<void> _fieldsReady;
 
   @override
   void initState() {
     super.initState();
-    _csfloatKeyController = TextEditingController(
-      text: ref.read(csfloatApiKeyProvider),
-    );
-    _storageUrlController = TextEditingController(
-      text: ref.read(storageServiceUrlProvider),
-    );
-    _storageApiKeyController = TextEditingController(
-      text: ref.read(storageApiKeyProvider),
-    );
+    Future<void> fill(TextEditingController field, Future<void> loaded, String Function() saved) async {
+      await loaded;
+      // Keep anything you've already started typing.
+      if (mounted && field.text.isEmpty) field.text = saved();
+    }
+
+    _fieldsReady = Future.wait([
+      fill(_csfloatKeyController, ref.read(csfloatApiKeyProvider.notifier).loaded,
+          () => ref.read(csfloatApiKeyProvider)),
+      fill(_storageUrlController, ref.read(storageServiceUrlProvider.notifier).loaded,
+          () => ref.read(storageServiceUrlProvider)),
+      fill(_storageApiKeyController, ref.read(storageApiKeyProvider.notifier).loaded,
+          () => ref.read(storageApiKeyProvider)),
+    ]);
   }
 
   @override
@@ -70,19 +80,24 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     }
   }
 
-  void _saveCsfloatKey() {
+  /// Saves the CSFloat key, or removes it if the field was cleared.
+  Future<void> _saveCsfloatKey() async {
+    await _fieldsReady;
+    if (!mounted) return;
     final key = _csfloatKeyController.text.trim();
-    if (key.isEmpty) return;
+    if (key.isEmpty && ref.read(csfloatApiKeyProvider).isEmpty) return;
     ref.read(csfloatApiKeyProvider.notifier).set(key);
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('CSFloat API key saved'),
-        duration: Duration(seconds: 2),
+      SnackBar(
+        content: Text(key.isEmpty ? 'CSFloat API key removed' : 'CSFloat API key saved'),
+        duration: const Duration(seconds: 2),
       ),
     );
   }
 
-  void _saveStorageConfig() {
+  Future<void> _saveStorageConfig() async {
+    await _fieldsReady;
+    if (!mounted) return;
     final url = _storageUrlController.text.trim();
     final key = _storageApiKeyController.text.trim();
     if (url.isNotEmpty) {
@@ -227,7 +242,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ] else ...[
               const SizedBox(height: 4),
               Text(
-                'Sign in to auto-fill Steam ID and enable price history charts',
+                'Sign in to load your inventory, prices and price charts',
                 style: TextStyle(color: Colors.grey[400], fontSize: 12),
               ),
               const SizedBox(height: 12),
@@ -314,7 +329,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   if (ref.watch(csfloatApiKeyProvider).isNotEmpty) ...[
                     const SizedBox(height: 8),
                     Text(
-                      'Key saved',
+                      'Key saved. To remove it, clear the field and save.',
                       style: TextStyle(color: Colors.greenAccent[100], fontSize: 12),
                     ),
                   ],

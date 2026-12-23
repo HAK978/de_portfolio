@@ -23,9 +23,12 @@ final storageServiceUrlProvider = NotifierProvider<StorageServiceUrlNotifier, St
 class StorageServiceUrlNotifier extends Notifier<String> {
   static const _fileName = 'storage_service_url.txt';
 
+  /// Completes once a saved URL has replaced the default.
+  late Future<void> loaded;
+
   @override
   String build() {
-    _loadSaved();
+    loaded = _loadSaved();
     return 'https://harshcs2.duckdns.org';
   }
 
@@ -77,9 +80,10 @@ final storageServiceProvider = Provider<StorageService>((ref) {
   return StorageService(baseUrl: url, apiKey: apiKey.isNotEmpty ? apiKey : null);
 });
 
-/// The storage client, once the saved API key has loaded. Asking the server
-/// any earlier makes it answer "wrong key".
+/// The storage client, once the saved URL and API key have loaded. Asking the
+/// server any earlier makes it answer "wrong key".
 Future<StorageService> storageServiceWithKey(Ref ref) async {
+  await ref.read(storageServiceUrlProvider.notifier).loaded;
   await ref.read(storageApiKeyProvider.notifier).loaded;
   return ref.read(storageServiceProvider);
 }
@@ -110,6 +114,10 @@ class StorageState {
   final Map<String, PricingProgress> pricingProgress;
   final String? error;
 
+  /// CSFloat refused the API key in the last fetch. Unlike [error], this stays
+  /// while a Steam fetch running at the same time updates the state.
+  final bool csfloatKeyRejected;
+
   /// Cumulative item-level progress across all storage units in the
   /// CURRENT batch (set by [fetchAllStorageSteamPrices] /
   /// [fetchAllStorageCsfloatPrices]). Lets the home progress bar show
@@ -126,6 +134,7 @@ class StorageState {
     this.pricingCaskets = const {},
     this.pricingProgress = const {},
     this.error,
+    this.csfloatKeyRejected = false,
     this.steamBatchFetched = 0,
     this.steamBatchTotal = 0,
     this.csfloatBatchFetched = 0,
@@ -139,6 +148,7 @@ class StorageState {
     Set<String>? pricingCaskets,
     Map<String, PricingProgress>? pricingProgress,
     String? error,
+    bool? csfloatKeyRejected,
     int? steamBatchFetched,
     int? steamBatchTotal,
     int? csfloatBatchFetched,
@@ -151,6 +161,7 @@ class StorageState {
       pricingCaskets: pricingCaskets ?? this.pricingCaskets,
       pricingProgress: pricingProgress ?? this.pricingProgress,
       error: error,
+      csfloatKeyRejected: csfloatKeyRejected ?? this.csfloatKeyRejected,
       steamBatchFetched: steamBatchFetched ?? this.steamBatchFetched,
       steamBatchTotal: steamBatchTotal ?? this.steamBatchTotal,
       csfloatBatchFetched: csfloatBatchFetched ?? this.csfloatBatchFetched,
@@ -478,9 +489,10 @@ class StorageNotifier extends Notifier<StorageState> {
     state = state.copyWith(
       csfloatBatchFetched: 0,
       csfloatBatchTotal: total,
+      csfloatKeyRejected: false,
     );
     for (final unit in state.units) {
-      if (_csfloatCanceled) break;
+      if (_csfloatCanceled || state.csfloatKeyRejected) break;
       if (unit.items.isNotEmpty) {
         await _fetchCsfloatData(unit.id, unit.items);
       }
@@ -595,10 +607,12 @@ class StorageNotifier extends Notifier<StorageState> {
       await ref.read(csfloatApiKeyProvider.notifier).loaded;
       apiKey = ref.read(csfloatApiKeyProvider);
     }
-    final service = CsfloatService(apiKey: apiKey.isNotEmpty ? apiKey : null);
+    if (apiKey.isEmpty) return; // CSFloat is optional; Steam prices still load
+    final service = CsfloatService(apiKey: apiKey);
 
     state = state.copyWith(
       pricingCaskets: {...state.pricingCaskets, key},
+      csfloatKeyRejected: false,
     );
 
     // Dedupe so we don't waste API calls on duplicate hash names
@@ -645,6 +659,8 @@ class StorageNotifier extends Notifier<StorageState> {
       if (finalUnits.isNotEmpty) {
         await _saveCache(casketId, finalUnits.first.items);
       }
+    } on CsfloatKeyException {
+      state = state.copyWith(csfloatKeyRejected: true);
     } catch (e) {
       debugPrint('CSFloat data fetch failed for $casketId: $e');
     } finally {

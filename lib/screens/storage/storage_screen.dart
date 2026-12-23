@@ -9,6 +9,7 @@ import '../../models/item_filters.dart';
 import '../../models/storage_unit.dart';
 import '../../providers/price_provider.dart';
 import '../../providers/storage_provider.dart';
+import '../../services/csfloat_service.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/item_card.dart';
 import '../inventory/inventory_screen.dart' show SortOption, PriceRange;
@@ -527,6 +528,14 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
               child: Text(
                 storage.error!,
                 style: const TextStyle(color: Colors.redAccent, fontSize: 13),
+              ),
+            ),
+          if (storage.csfloatKeyRejected)
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 16),
+              child: Text(
+                CsfloatKeyException.message,
+                style: TextStyle(color: Colors.redAccent, fontSize: 13),
               ),
             ),
 

@@ -24,7 +24,7 @@ Track what your Counter-Strike 2 inventory is worth. See every item's Steam Mark
 ## Getting started
 
 1. Tap **Sign in with Steam**. You sign in on Steam's own page, so the app never sees your password.
-2. Optional: add your CSFloat API key in **Settings** to see CSFloat prices (csfloat.com → Profile → Developer).
+2. Optional: add your CSFloat API key in **Settings** to fetch CSFloat prices yourself and see them in Search (csfloat.com → Profile → Developer).
 3. Tap the refresh button on the **Inventory** tab to load new items any time.
 
 ## Updating
