@@ -5,7 +5,7 @@ const {
   BULK_PRICE_BASE,
   MIN_BULK_ITEMS,
   fetchBulkFile,
-  pickCsfloatPrice,
+  pickListingPrice,
   pickSteamPrice,
   priceDocId,
   steamAverages,
@@ -55,19 +55,24 @@ describe('steamAverages', () => {
   });
 });
 
-describe('pickCsfloatPrice', () => {
+describe('pickListingPrice', () => {
   test('uses the lowest listing price', () => {
-    assert.equal(pickCsfloatPrice({price: 23.93, starting_at: {price: 23.93}, highest_order: {price: 23}}), 23.93);
+    assert.equal(pickListingPrice({price: 23.93, starting_at: {price: 23.93}, highest_order: {price: 23}}), 23.93);
   });
 
   test('falls back to starting_at, and never uses the buy-order price', () => {
-    assert.equal(pickCsfloatPrice({starting_at: {price: 5.5}, highest_order: {price: 9}}), 5.5);
-    assert.equal(pickCsfloatPrice({highest_order: {price: 9}}), null);
+    assert.equal(pickListingPrice({starting_at: {price: 5.5}, highest_order: {price: 9}}), 5.5);
+    assert.equal(pickListingPrice({highest_order: {price: 9}}), null);
+  });
+
+  test('reads Buff163 entries, which have null when nothing is listed', () => {
+    assert.equal(pickListingPrice({starting_at: {price: 25.14}, highest_order: {price: 24.47}}), 25.14);
+    assert.equal(pickListingPrice({starting_at: {price: null}, highest_order: {price: 3}}), null);
   });
 
   test('missing or junk entries mean null', () => {
     for (const entry of [undefined, null, 42, {price: 0}, {price: 'free'}]) {
-      assert.equal(pickCsfloatPrice(entry), null, JSON.stringify(entry));
+      assert.equal(pickListingPrice(entry), null, JSON.stringify(entry));
     }
   });
 });

@@ -1,12 +1,12 @@
 # de_portfolio
 
-Track what your Counter-Strike 2 inventory is worth. See every item's Steam Market and CSFloat price, how prices have moved, and what's inside your storage units, all in one Android app.
+Track what your Counter-Strike 2 inventory is worth. See every item's Steam Market, CSFloat and Buff163 price, how prices have moved, and what's inside your storage units, all in one Android app.
 
 **[Download the latest version](https://github.com/HAK978/de_portfolio/releases/latest)**
 
 ## Features
 
-- **Portfolio value**: your inventory's total worth at a glance and how it moved in the last 24 hours, with Steam Market and CSFloat totals side by side. Hold it to hide the amounts
+- **Portfolio value**: your inventory's total worth at a glance and how it moved in the last 24 hours, with Steam Market, CSFloat and Buff163 totals side by side. Hold it to hide the amounts
 - **Price changes**: 24-hour, 7-day and 30-day moves, plus a Top Movers list for each, storage units included
 - **Item pages**: price history charts, average prices, a full-screen picture, a float bar, and links to Steam, CSFloat and Buff163
 - **Inventory**: search, sort and filter by rarity, wear, type and collection, and see what the results are worth

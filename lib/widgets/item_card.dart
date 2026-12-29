@@ -139,6 +139,8 @@ class ItemCard extends StatelessWidget {
                     ),
                   ),
 
+                  const SizedBox(width: 8),
+
                   // Price + change
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.end,
@@ -153,36 +155,10 @@ class ItemCard extends StatelessWidget {
                           color: item.currentPrice > 0 ? null : Colors.grey[600],
                         ),
                       ),
-                      if (item.csfloatPrice != null) ...[
-                        const SizedBox(height: 2),
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              '\$${item.csfloatPrice!.toStringAsFixed(2)}',
-                              style: TextStyle(
-                                color: Colors.blueAccent[100],
-                                fontSize: 11,
-                              ),
-                            ),
-                            if (item.currentPrice > 0) ...[
-                              const SizedBox(width: 4),
-                              Text(
-                                item.csfloatPrice! < item.currentPrice
-                                    ? '-${((1 - item.csfloatPrice! / item.currentPrice) * 100).toStringAsFixed(0)}%'
-                                    : '+${((item.csfloatPrice! / item.currentPrice - 1) * 100).toStringAsFixed(0)}%',
-                                style: TextStyle(
-                                  color: item.csfloatPrice! < item.currentPrice
-                                      ? Colors.greenAccent
-                                      : Colors.redAccent,
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ],
+                      if (item.csfloatPrice case final price?)
+                        _OtherPrice('CSF', price, item.currentPrice, Colors.blueAccent[100]!),
+                      if (item.buffPrice case final price?)
+                        _OtherPrice('Buff', price, item.currentPrice, MarketColors.buff),
                       if (item.currentPrice > 0) ...[
                         const SizedBox(height: 4),
                         PriceChangeBadge(percentage: item.changeOver(period)),
@@ -193,6 +169,42 @@ class ItemCard extends StatelessWidget {
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Another market's price, and how it compares with Steam's.
+class _OtherPrice extends StatelessWidget {
+  const _OtherPrice(this.market, this.price, this.steamPrice, this.color);
+
+  final String market;
+  final double price;
+  final double steamPrice;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 2),
+      child: Text.rich(
+        TextSpan(
+          style: TextStyle(color: color, fontSize: 11),
+          children: [
+            TextSpan(text: '$market ', style: TextStyle(color: Colors.grey[500], fontSize: 10)),
+            TextSpan(text: '\$${price.toStringAsFixed(2)}'),
+            if (steamPrice > 0)
+              TextSpan(
+                text: ' ${price < steamPrice ? '-' : '+'}'
+                    '${((price / steamPrice - 1).abs() * 100).toStringAsFixed(0)}%',
+                style: TextStyle(
+                  color: price < steamPrice ? Colors.greenAccent : Colors.redAccent,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+          ],
         ),
       ),
     );

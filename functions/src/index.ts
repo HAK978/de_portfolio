@@ -5,7 +5,7 @@ import {onCall, onRequest, HttpsError} from "firebase-functions/v2/https";
 import {onSchedule} from "firebase-functions/v2/scheduler";
 import {LOGIN_TTL_MS, newSteamLogin, sessionKey, verifySteamAssertion} from "./steamAuth";
 import {updatePriceHistory} from "./priceHistory";
-import {fetchBulkFile, pickCsfloatPrice, pickSteamPrice, priceDocId, steamAverages} from "./bulkPrices";
+import {fetchBulkFile, pickListingPrice, pickSteamPrice, priceDocId, steamAverages} from "./bulkPrices";
 
 initializeApp();
 
@@ -75,13 +75,13 @@ const HISTORY_SOURCE = "csgotrader-steam";
 /**
  * Server-side price refresh, every 4 hours.
  *
- * Prices come from CS2 Trader's bulk files (see bulkPrices.ts): two
+ * Prices come from CS2 Trader's bulk files (see bulkPrices.ts): three
  * downloads cover every CS2 item. The watch list is every item already in
  * `prices` plus everything in users' synced inventories and storage units
  * (see loadWatchList), so a new user's items get priced on the next run.
  * For each item this:
  *   1. Picks the Steam price (most recent average available) and the lowest
- *      CSFloat listing.
+ *      CSFloat and Buff163 listings.
  *   2. Appends the Steam price to `priceHistory/{id}` (server-only, hourly
  *      samples, 31 days) and derives the 24h / 7d / 30d changes from it.
  *   3. Writes prices, averages and changes to `prices/{id}`, which the app
@@ -93,17 +93,21 @@ export const updatePriceChanges = onSchedule(
     schedule: "every 4 hours",
     timeZone: "Etc/UTC",
     timeoutSeconds: 300,
-    // The two files parse to a few tens of MB of objects.
+    // The files parse to a few tens of MB of objects.
     memory: "512MiB",
   },
   async () => {
     const db = getFirestore();
 
     // Steam prices drive the history and changes, so a failed Steam download
-    // aborts the run; a failed CSFloat download only skips CSFloat prices.
+    // aborts the run; a failed CSFloat or Buff163 one only skips its prices.
     const steam = await fetchBulkFile("steam");
     const csfloat = await fetchBulkFile("csfloat").catch((e) => {
       console.warn("updatePriceChanges: CSFloat file unavailable:", e);
+      return null;
+    });
+    const buff = await fetchBulkFile("buff163").catch((e) => {
+      console.warn("updatePriceChanges: Buff163 file unavailable:", e);
       return null;
     });
 
@@ -112,6 +116,7 @@ export const updatePriceChanges = onSchedule(
     const now = Date.now();
     let steamPriced = 0;
     let csfloatPriced = 0;
+    let buffPriced = 0;
     let missing = 0;
 
     // Two writes per item; stay well under Firestore's 500-write batch limit.
@@ -124,8 +129,9 @@ export const updatePriceChanges = onSchedule(
       chunk.forEach((id, index) => {
         const name = watchList.get(id)!;
         const steamPrice = pickSteamPrice(steam.items[name]);
-        const csfloatPrice = csfloat ? pickCsfloatPrice(csfloat.items[name]) : null;
-        if (!steamPrice && csfloatPrice === null) {
+        const csfloatPrice = csfloat ? pickListingPrice(csfloat.items[name]) : null;
+        const buffPrice = buff ? pickListingPrice(buff.items[name]) : null;
+        if (!steamPrice && csfloatPrice === null && buffPrice === null) {
           missing++;
           return;
         }
@@ -160,6 +166,9 @@ export const updatePriceChanges = onSchedule(
           update.csfloatPrice = csfloatPrice;
           csfloatPriced++;
         }
+        // null once nobody lists it there; untouched if the download failed.
+        if (buff) update.buffPrice = buffPrice;
+        if (buffPrice !== null) buffPriced++;
         batch.set(db.collection("prices").doc(id), update, {merge: true});
       });
 
@@ -173,14 +182,16 @@ export const updatePriceChanges = onSchedule(
       items: ids.length,
       steamPriced,
       csfloatPriced,
+      buffPriced,
       missing,
       steamUpdatedAt: steam.updatedAt,
       csfloatUpdatedAt: csfloat?.updatedAt ?? null,
+      buffUpdatedAt: buff?.updatedAt ?? null,
     });
 
     console.log(
       `updatePriceChanges: ${ids.length} items, steam ${steamPriced}, ` +
-      `csfloat ${csfloatPriced}, ${missing} missing ` +
+      `csfloat ${csfloatPriced}, buff ${buffPriced}, ${missing} missing ` +
       `(source updated ${steam.updatedAt})`
     );
   }

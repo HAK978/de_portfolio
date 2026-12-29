@@ -7,13 +7,14 @@ import 'package:path_provider/path_provider.dart';
 
 import '../utils/safe_file.dart';
 
-/// What everything together was worth, and how many items that was.
-typedef PortfolioTotal = ({double steam, double csfloat, int items});
+/// What everything together was worth, and how many items that was. Days before
+/// 1.5.0 have no Buff163 total.
+typedef PortfolioTotal = ({double steam, double csfloat, double? buff, int items});
 
 /// Keeps one portfolio total per day, so a value chart has history to show.
 ///
 /// Saved only on this phone, one file per Steam account:
-/// `{"2026-12-22": {"steam": 1234.56, "csfloat": 1101.2, "items": 2811}}`
+/// `{"2026-12-22": {"steam": 1234.56, "csfloat": 1101.2, "buff": 1088.4, "items": 2811}}`
 class PortfolioHistoryService {
   static final _dayFormat = DateFormat('yyyy-MM-dd');
 
@@ -33,6 +34,7 @@ class PortfolioHistoryService {
         day: (
           steam: (total['steam'] as num).toDouble(),
           csfloat: (total['csfloat'] as num).toDouble(),
+          buff: (total['buff'] as num?)?.toDouble(),
           items: total['items'] as int,
         ),
     };
@@ -53,6 +55,7 @@ class PortfolioHistoryService {
           day: {
             'steam': _cents(total.steam),
             'csfloat': _cents(total.csfloat),
+            if (total.buff case final buff?) 'buff': _cents(buff),
             'items': total.items,
           },
       }));

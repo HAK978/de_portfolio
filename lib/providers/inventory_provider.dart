@@ -529,6 +529,18 @@ final csfloatPortfolioValueProvider = Provider<double>((ref) {
   return invValue + storValue;
 });
 
+/// What [items] would sell for on Buff163, using the Steam price for those not
+/// listed there. Null if none are.
+double? buffValueOf(Iterable<CS2Item> items) {
+  if (items.every((item) => item.buffPrice == null)) return null;
+  return items.fold<double>(
+      0, (sum, item) => sum + (item.buffPrice ?? item.currentPrice) * item.quantity);
+}
+
+/// Total portfolio value using Buff163 prices, or null without any.
+final buffPortfolioValueProvider = Provider<double?>((ref) =>
+    buffValueOf([...ref.watch(mainInventoryProvider), ...ref.watch(_storageItemsProvider)]));
+
 /// Total number of items (counting quantities).
 /// Includes both main inventory and storage units.
 ///

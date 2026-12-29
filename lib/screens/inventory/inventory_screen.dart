@@ -148,6 +148,8 @@ enum SortOption {
   priceAsc('Price: Low to High'),
   csfloatDesc('CSFloat: High to Low'),
   csfloatAsc('CSFloat: Low to High'),
+  buffDesc('Buff163: High to Low'),
+  buffAsc('Buff163: Low to High'),
   savingsDesc('Best Deal (Steam vs CF)'),
   savingsRevDesc('Best Deal (CF vs Steam)'),
   nameAsc('Name: A-Z'),
@@ -204,6 +206,10 @@ final filteredInventoryProvider = Provider<List<CS2Item>>((ref) {
       filtered.sort((a, b) => (b.csfloatPrice ?? 0).compareTo(a.csfloatPrice ?? 0));
     case SortOption.csfloatAsc:
       filtered.sort((a, b) => (a.csfloatPrice ?? double.infinity).compareTo(b.csfloatPrice ?? double.infinity));
+    case SortOption.buffDesc:
+      filtered.sort((a, b) => (b.buffPrice ?? 0).compareTo(a.buffPrice ?? 0));
+    case SortOption.buffAsc:
+      filtered.sort((a, b) => (a.buffPrice ?? double.infinity).compareTo(b.buffPrice ?? double.infinity));
     case SortOption.savingsDesc:
       // Sort by biggest % savings: (steam - csfloat) / steam
       filtered.sort((a, b) {

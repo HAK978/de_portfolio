@@ -195,6 +195,7 @@ class HomeScreen extends ConsumerWidget {
         icon: Icons.inventory_2_outlined,
         steamValue: invSteam,
         csfloatValue: invCsfloat,
+        buffValue: buffValueOf(ref.watch(mainInventoryProvider)),
         itemCount: invCount,
       ),
       ...storageUnits.map((unit) {
@@ -215,6 +216,7 @@ class HomeScreen extends ConsumerWidget {
           icon: Icons.storage_outlined,
           steamValue: unitSteam,
           csfloatValue: unitCsfloat,
+          buffValue: buffValueOf(unit.items),
           itemCount: unitCount,
         );
       }),
@@ -245,6 +247,7 @@ class HomeScreen extends ConsumerWidget {
             PortfolioSummaryV2(
               totalSteamValue: totalSteam,
               totalCsfloatValue: totalCsfloat,
+              totalBuffValue: ref.watch(buffPortfolioValueProvider),
               change24h: ref.watch(portfolioChangeProvider),
               totalItems: totalItems,
               sources: sources,

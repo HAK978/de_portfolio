@@ -100,21 +100,31 @@ void main() {
 
     test('keeps the last one of each day', () async {
       final evening = DateTime(2026, 12, 22, 23, 59);
-      await history.record(owner, (steam: 100, csfloat: 90, items: 5), at: DateTime(2026, 12, 22, 8));
+      await history.record(owner, (steam: 100, csfloat: 90, buff: null, items: 5), at: DateTime(2026, 12, 22, 8));
       // Saving again right away, before the first one has finished.
-      history.record(owner, (steam: 110, csfloat: 95, items: 5), at: evening);
-      await history.record(owner, (steam: 120.456, csfloat: 99, items: 6), at: DateTime(2026, 12, 23, 0, 1));
+      history.record(owner, (steam: 110, csfloat: 95, buff: 92.111, items: 5), at: evening);
+      await history.record(owner, (steam: 120.456, csfloat: 99, buff: null, items: 6), at: DateTime(2026, 12, 23, 0, 1));
 
       expect(await history.load(owner), {
-        '2026-12-22': (steam: 110.0, csfloat: 95.0, items: 5),
-        '2026-12-23': (steam: 120.46, csfloat: 99.0, items: 6),
+        '2026-12-22': (steam: 110.0, csfloat: 95.0, buff: 92.11, items: 5),
+        '2026-12-23': (steam: 120.46, csfloat: 99.0, buff: null, items: 6),
       });
       expect(await history.load('someone else'), isEmpty);
     });
 
+    test('still reads days saved before 1.5.0, which have no Buff163 total', () async {
+      File('${files.path}/portfolio_history_$owner.json')
+          .writeAsStringSync('{"2026-12-22": {"steam": 5.5, "csfloat": 4, "items": 2}}');
+      await history.record(owner, (steam: 6, csfloat: 5, buff: 4, items: 2), at: DateTime(2026, 12, 30));
+      expect(await history.load(owner), {
+        '2026-12-22': (steam: 5.5, csfloat: 4.0, buff: null, items: 2),
+        '2026-12-30': (steam: 6.0, csfloat: 5.0, buff: 4.0, items: 2),
+      });
+    });
+
     test('never replaces history it could not read', () async {
       final file = File('${files.path}/portfolio_history_$owner.json')..writeAsStringSync('{"2026-12-01": oops');
-      await history.record(owner, (steam: 1, csfloat: 1, items: 1), at: threePm);
+      await history.record(owner, (steam: 1, csfloat: 1, buff: null, items: 1), at: threePm);
       expect(file.readAsStringSync(), '{"2026-12-01": oops');
     });
 
@@ -137,7 +147,7 @@ void main() {
 
       (container.read(authProvider.notifier) as FakeAuth).signIn();
       await pumpEventQueue();
-      expect(recorded.last, (steam: 40.0, csfloat: 38.0, items: 11)); // 30 + 10 × 1, 28 + 10 × 1
+      expect(recorded.last, (steam: 40.0, csfloat: 38.0, buff: null, items: 11)); // 30 + 10 × 1, 28 + 10 × 1
 
       final fetch = container.read(priceFetchProvider.notifier) as _ManualFetch;
       final before = recorded.length;

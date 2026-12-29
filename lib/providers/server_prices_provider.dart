@@ -31,6 +31,7 @@ class ServerPrices {
       csfloatPrice: isNewer || item.csfloatPrice == null ? server.csfloatPrice : null,
       pricedAt: isNewer ? refreshedAt : null,
       // Only the server tracks these.
+      buffPrice: server.buffPrice,
       priceChange24h: server.priceChange24h,
       priceChange7d: server.priceChange7d,
       priceChange30d: server.priceChange30d,

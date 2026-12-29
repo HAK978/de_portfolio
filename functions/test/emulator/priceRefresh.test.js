@@ -38,14 +38,21 @@ const csfloatFile = bulkFile({
   [HOWL]: {price: 3800},
 });
 
+const buffFile = bulkFile({
+  [REDLINE]: {starting_at: {price: 1050}, highest_order: {price: 1020}},
+  [GRAFFITI]: {starting_at: {price: null}, highest_order: {price: 0.01}},
+});
+
 const requested = [];
+let buffDown = false;
 before(() => {
   globalThis.fetch = async (url, init) => {
     const u = new URL(String(url));
     if (u.hostname !== 'prices.csgotrader.app') return realFetch(url, init);
     requested.push(u.pathname);
     assert.ok(init.headers['User-Agent'].startsWith('de_portfolio/'), 'requests must identify the app');
-    const body = u.pathname.endsWith('/steam.json') ? steamFile : csfloatFile;
+    if (buffDown && u.pathname.endsWith('/buff163.json')) return new Response('', {status: 503});
+    const body = {steam: steamFile, csfloat: csfloatFile, buff163: buffFile}[u.pathname.match(/(\w+)\.json$/)[1]];
     return Response.json(body, {headers: {'last-modified': 'Tue, 27 Oct 2026 01:25:15 GMT'}});
   };
 });
@@ -54,7 +61,7 @@ after(() => {
   globalThis.fetch = realFetch;
 });
 
-test('prices every watched and inventory item from two bulk downloads', async () => {
+test('prices every watched and inventory item from three bulk downloads', async () => {
   const db = getFirestore();
   const now = Date.now();
 
@@ -66,7 +73,7 @@ test('prices every watched and inventory item from two bulk downloads', async ()
   });
   // Already-priced item whose history came from the old per-item scraper:
   // those samples measured a different price, so they're discarded.
-  await db.doc(`prices/${GRAFFITI}`).set({marketHashName: GRAFFITI, currentPrice: 0.03});
+  await db.doc(`prices/${GRAFFITI}`).set({marketHashName: GRAFFITI, currentPrice: 0.03, buffPrice: 0.02});
   await db.doc(`priceHistory/${GRAFFITI}`).set({samples: [{at: now - 24 * HOUR - HOUR, price: 0.03}]});
   // Items that exist only in a user's synced inventory.
   await db.doc('inventories/76561198000000002').set({itemCount: 3});
@@ -78,7 +85,7 @@ test('prices every watched and inventory item from two bulk downloads', async ()
 
   await updatePriceChanges.run({});
 
-  assert.deepEqual(requested.sort(), ['/latest/csfloat.json', '/latest/steam.json']);
+  assert.deepEqual(requested.sort(), ['/latest/buff163.json', '/latest/csfloat.json', '/latest/steam.json']);
 
   const redline = (await db.doc(`prices/${REDLINE}`).get()).data();
   assert.equal(redline.currentPrice, 1100);
@@ -86,6 +93,7 @@ test('prices every watched and inventory item from two bulk downloads', async ()
   assert.equal(redline.csfloatPrice, 1080);
   assert.equal(redline.priceChange24h, 10);
   assert.equal(redline.priceHistoryVersion, 2);
+  assert.equal(redline.buffPrice, 1050);
   assert.deepEqual(
     [redline.steamAverage7d, redline.steamAverage30d, redline.steamAverage90d], [1050, 1000, 990]);
 
@@ -104,6 +112,7 @@ test('prices every watched and inventory item from two bulk downloads', async ()
 
   const graffiti = (await db.doc(`prices/${GRAFFITI}`).get()).data();
   assert.equal(graffiti.currentPrice, 0.05);
+  assert.equal(graffiti.buffPrice, null); // the last listing sold
   assert.equal(graffiti.priceChange24h, null); // old-source history wasn't compared
   const graffitiHistory = (await db.doc(`priceHistory/${GRAFFITI}`).get()).data();
   assert.equal(graffitiHistory.source, 'csgotrader-steam');
@@ -122,9 +131,18 @@ test('prices every watched and inventory item from two bulk downloads', async ()
   const meta = (await db.doc('meta/priceRefresh').get()).data();
   assert.deepEqual(
     {source: meta.source, items: meta.items, steamPriced: meta.steamPriced,
-      csfloatPriced: meta.csfloatPriced, missing: meta.missing},
-    {source: 'csgotrader', items: 6, steamPriced: 5, csfloatPriced: 2, missing: 1},
+      csfloatPriced: meta.csfloatPriced, buffPriced: meta.buffPriced, missing: meta.missing},
+    {source: 'csgotrader', items: 6, steamPriced: 5, csfloatPriced: 2, buffPriced: 1, missing: 1},
   );
   assert.equal(meta.steamUpdatedAt, 'Tue, 27 Oct 2026 01:25:15 GMT');
   assert.equal(meta.cursor, undefined); // stats from the old per-item job are gone
+});
+
+test('keeps the last Buff163 prices when only that download fails', async () => {
+  const db = getFirestore();
+  buffDown = true;
+  await updatePriceChanges.run({});
+  const redline = (await db.doc(`prices/${REDLINE}`).get()).data();
+  assert.equal(redline.currentPrice, 1100);
+  assert.equal(redline.buffPrice, 1050);
 });

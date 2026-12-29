@@ -329,6 +329,8 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
     final keyRejected = ref.watch(csfloatServiceProvider).keyRejected;
     final server = ref.watch(
         serverPricesProvider.select((prices) => prices?.byName[item.marketHashName]));
+    // Items opened from Search don't carry it, but the server may know it.
+    final buffPrice = item.buffPrice ?? server?.buffPrice;
     final averages = {
       '7d': ?server?.average7d,
       '30d': ?server?.average30d,
@@ -375,24 +377,32 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
                       : Colors.grey[500],
                 ),
               ),
-              if (item.csfloatPrice != null && item.currentPrice > 0) ...[
-                const SizedBox(width: 10),
-                Builder(builder: (_) {
-                  final cf = item.csfloatPrice!;
-                  final cheaper = cf < item.currentPrice;
-                  final pct = cheaper
-                      ? (1 - cf / item.currentPrice) * 100
-                      : (cf / item.currentPrice - 1) * 100;
-                  return Text(
-                    '${cheaper ? '-' : '+'}${pct.toStringAsFixed(1)}% vs Steam',
-                    style: TextStyle(
-                      color: cheaper ? Colors.greenAccent : Colors.redAccent,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  );
-                }),
-              ],
+              if (item.csfloatPrice case final price? when item.currentPrice > 0)
+                _VersusSteam(price: price, steamPrice: item.currentPrice),
+            ],
+          ),
+        ],
+        if (buffPrice != null) ...[
+          const SizedBox(height: 12),
+          Text(
+            'Buff163',
+            style: TextStyle(color: Colors.grey[400], fontSize: 14),
+          ),
+          const SizedBox(height: 4),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              Text(
+                '\$${buffPrice.toStringAsFixed(2)}',
+                style: const TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w700,
+                  color: MarketColors.buff,
+                ),
+              ),
+              if (item.currentPrice > 0)
+                _VersusSteam(price: buffPrice, steamPrice: item.currentPrice),
             ],
           ),
         ],
@@ -543,6 +553,29 @@ class _LinksRow extends ConsumerWidget {
             onPressed: () => searchOtherWears(context, ref, item),
           ),
       ],
+    );
+  }
+}
+
+/// "-13.1% vs Steam", green when cheaper.
+class _VersusSteam extends StatelessWidget {
+  const _VersusSteam({required this.price, required this.steamPrice});
+
+  final double price;
+  final double steamPrice;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 10),
+      child: Text(
+        '${signedPercent((price / steamPrice - 1) * 100)} vs Steam',
+        style: TextStyle(
+          color: price < steamPrice ? Colors.greenAccent : Colors.redAccent,
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
     );
   }
 }

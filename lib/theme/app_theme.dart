@@ -27,6 +27,11 @@ class CS2Colors {
   }
 }
 
+/// Each market's prices have their own color everywhere. Steam's are white.
+abstract final class MarketColors {
+  static const buff = Color(0xFFFFB74D);
+}
+
 class AppTheme {
   /// Waits a moment for the font, which is downloaded the first time the app
   /// opens. Text measured before it arrives can get cut off.

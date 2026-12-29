@@ -55,8 +55,8 @@ export function steamAverages(entry: unknown) {
   };
 }
 
-/** The lowest CSFloat listing for one entry of csfloat.json. */
-export function pickCsfloatPrice(entry: unknown): number | null {
+/** The lowest listing for one entry of csfloat.json or buff163.json. */
+export function pickListingPrice(entry: unknown): number | null {
   if (!entry || typeof entry !== "object") return null;
   const listing = entry as {price?: unknown; starting_at?: {price?: unknown}};
   return positive(listing.price) ?? positive(listing.starting_at?.price);

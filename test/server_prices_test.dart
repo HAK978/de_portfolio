@@ -79,6 +79,15 @@ void main() {
       expect(updated.csfloatPrice, 29);
     });
 
+    test('follows the server on Buff163 prices, also when nothing is listed anymore', () {
+      ServerPrices at(double? buff) =>
+          ServerPrices(refreshedAt: threePm, byName: {redline: ServerPriceData(currentPrice: 30, buffPrice: buff)});
+      // Your own fetch is newer, but it can't include Buff163.
+      final listed = at(25).applyTo(item(redline, price: 31, pricedAt: sevenPm));
+      expect((listed.currentPrice, listed.buffPrice), (31, 25));
+      expect(at(null).applyTo(listed).buffPrice, isNull);
+    });
+
     test('returns the same objects when nothing changes', () {
       final list = [prices(threePm, 30).applyTo(item(redline)), item('Not priced')];
       expect(identical(prices(threePm, 30).applyToAll(list), list), isTrue);

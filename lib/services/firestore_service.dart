@@ -40,6 +40,7 @@ class SyncState {
 class ServerPriceData {
   final double? currentPrice;
   final double? csfloatPrice;
+  final double? buffPrice;
   final double? priceChange24h;
   final double? priceChange7d;
   final double? priceChange30d;
@@ -52,6 +53,7 @@ class ServerPriceData {
   const ServerPriceData({
     this.currentPrice,
     this.csfloatPrice,
+    this.buffPrice,
     this.priceChange24h,
     this.priceChange7d,
     this.priceChange30d,
@@ -196,6 +198,7 @@ class FirestoreService {
       result[name] = ServerPriceData(
         currentPrice: (data['currentPrice'] as num?)?.toDouble(),
         csfloatPrice: (data['csfloatPrice'] as num?)?.toDouble(),
+        buffPrice: (data['buffPrice'] as num?)?.toDouble(),
         priceChange24h: data['priceHistoryVersion'] == 2 ? (data['priceChange24h'] as num?)?.toDouble() : null,
         priceChange7d: data['priceHistoryVersion'] == 2 ? (data['priceChange7d'] as num?)?.toDouble() : null,
         priceChange30d: data['priceHistoryVersion'] == 2 ? (data['priceChange30d'] as num?)?.toDouble() : null,

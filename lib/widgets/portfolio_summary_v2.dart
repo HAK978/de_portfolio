@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../providers/preferences_provider.dart';
+import '../theme/app_theme.dart';
 import '../utils/money.dart';
 
 /// Value breakdown for a single source (inventory or a storage unit).
@@ -10,6 +11,7 @@ class PortfolioSource {
   final IconData icon;
   final double steamValue;
   final double csfloatValue;
+  final double? buffValue; // null if nothing is listed there
   final int itemCount;
 
   const PortfolioSource({
@@ -17,6 +19,7 @@ class PortfolioSource {
     required this.icon,
     required this.steamValue,
     required this.csfloatValue,
+    required this.buffValue,
     required this.itemCount,
   });
 }
@@ -26,6 +29,7 @@ class PortfolioSource {
 class PortfolioSummaryV2 extends ConsumerStatefulWidget {
   final double totalSteamValue;
   final double totalCsfloatValue;
+  final double? totalBuffValue;
 
   /// Null if it isn't known yet.
   final ({double dollars, double percent})? change24h;
@@ -36,6 +40,7 @@ class PortfolioSummaryV2 extends ConsumerStatefulWidget {
     super.key,
     required this.totalSteamValue,
     required this.totalCsfloatValue,
+    required this.totalBuffValue,
     required this.change24h,
     required this.totalItems,
     required this.sources,
@@ -113,6 +118,17 @@ class _PortfolioSummaryV2State extends ConsumerState<PortfolioSummaryV2> {
                             ),
                           ),
                         ],
+                        if (widget.totalBuffValue case final buff?) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            'Buff163 ${money(buff, hidden: hidden)}',
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                              color: MarketColors.buff,
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -163,98 +179,74 @@ class _PortfolioSummaryV2State extends ConsumerState<PortfolioSummaryV2> {
     );
   }
 
+  /// Three equal columns, so three markets fit on a narrow phone.
+  Widget _columns(List<Widget> cells) =>
+      Row(children: [for (final cell in cells) Expanded(child: cell)]);
+
   Widget _buildBreakdown({required bool hidden}) {
+    final csfloatColor = Colors.blueAccent[100]!;
+
+    Widget header(String market, Color color) => Text(
+          market,
+          textAlign: TextAlign.right,
+          style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w600),
+        );
+
+    Widget amount(double? value, Color color) => FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerRight,
+          child: Text(
+            value == null ? '—' : money(value, hidden: hidden),
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: value == null ? Colors.grey[700] : color,
+            ),
+          ),
+        );
+
     return Column(
       children: [
         Padding(
           padding: const EdgeInsets.only(top: 14, bottom: 10),
           child: Divider(color: Colors.grey[800], height: 1),
         ),
-        // Column headers
-        Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: Row(
-            children: [
-              const Expanded(child: SizedBox()),
-              SizedBox(
-                width: 90,
-                child: Text(
-                  'Steam',
-                  textAlign: TextAlign.right,
-                  style: TextStyle(
-                    color: Colors.grey[500],
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                  ),
+        _columns([
+          header('Steam', Colors.grey[500]!),
+          header('CSFloat', csfloatColor.withValues(alpha: 0.7)),
+          header('Buff163', MarketColors.buff.withValues(alpha: 0.7)),
+        ]),
+        for (final source in widget.sources)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    Icon(source.icon, size: 16, color: Colors.grey[500]),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        source.label,
+                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    Text(
+                      '${source.itemCount} items',
+                      style: TextStyle(color: Colors.grey[600], fontSize: 11),
+                    ),
+                  ],
                 ),
-              ),
-              SizedBox(
-                width: 90,
-                child: Text(
-                  'CSFloat',
-                  textAlign: TextAlign.right,
-                  style: TextStyle(
-                    color: Colors.blueAccent[100]?.withValues(alpha: 0.7),
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
+                const SizedBox(height: 4),
+                _columns([
+                  amount(source.steamValue, Colors.white),
+                  amount(source.csfloatValue > 0 ? source.csfloatValue : null, csfloatColor),
+                  amount(source.buffValue, MarketColors.buff),
+                ]),
+              ],
+            ),
           ),
-        ),
-        ...widget.sources.map((s) => Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Row(
-                children: [
-                  Icon(s.icon, size: 16, color: Colors.grey[500]),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          s.label,
-                          style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                          ),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        Text(
-                          '${s.itemCount} items',
-                          style: TextStyle(color: Colors.grey[600], fontSize: 11),
-                        ),
-                      ],
-                    ),
-                  ),
-                  SizedBox(
-                    width: 90,
-                    child: Text(
-                      money(s.steamValue, hidden: hidden),
-                      textAlign: TextAlign.right,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                  SizedBox(
-                    width: 90,
-                    child: Text(
-                      s.csfloatValue > 0 ? money(s.csfloatValue, hidden: hidden) : '—',
-                      textAlign: TextAlign.right,
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: s.csfloatValue > 0
-                            ? Colors.blueAccent[100]
-                            : Colors.grey[700],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            )),
       ],
     );
   }

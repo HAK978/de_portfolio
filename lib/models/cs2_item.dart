@@ -25,6 +25,7 @@ class CS2Item {
   final bool isSouvenir;
   final double currentPrice; // Steam Community Market price
   final double? csfloatPrice; // CSFloat lowest listing price
+  final double? buffPrice; // Buff163 lowest listing price, from the server only
   final double? priceChange24h; // percentage
   final double? priceChange7d; // null until 7 days of history are available
   final double? priceChange30d; // null until 30 days of history are available
@@ -50,6 +51,7 @@ class CS2Item {
     this.isSouvenir = false,
     required this.currentPrice,
     this.csfloatPrice,
+    this.buffPrice,
     this.priceChange24h,
     this.priceChange7d,
     this.priceChange30d,
@@ -81,6 +83,7 @@ class CS2Item {
     bool? isSouvenir,
     double? currentPrice,
     double? csfloatPrice,
+    Object? buffPrice = _unchanged,
     Object? priceChange24h = _unchanged,
     Object? priceChange7d = _unchanged,
     Object? priceChange30d = _unchanged,
@@ -106,6 +109,7 @@ class CS2Item {
       isSouvenir: isSouvenir ?? this.isSouvenir,
       currentPrice: currentPrice ?? this.currentPrice,
       csfloatPrice: csfloatPrice ?? this.csfloatPrice,
+      buffPrice: identical(buffPrice, _unchanged) ? this.buffPrice : (buffPrice as num?)?.toDouble(),
       priceChange24h: identical(priceChange24h, _unchanged) ? this.priceChange24h : (priceChange24h as num?)?.toDouble(),
       priceChange7d: identical(priceChange7d, _unchanged) ? this.priceChange7d : (priceChange7d as num?)?.toDouble(),
       priceChange30d: identical(priceChange30d, _unchanged) ? this.priceChange30d : (priceChange30d as num?)?.toDouble(),
@@ -126,6 +130,7 @@ class CS2Item {
   CS2Item withPricesOf(CS2Item other) => copyWith(
     currentPrice: other.currentPrice,
     csfloatPrice: other.csfloatPrice,
+    buffPrice: other.buffPrice,
     priceChange24h: other.priceChange24h,
     priceChange7d: other.priceChange7d,
     priceChange30d: other.priceChange30d,
@@ -135,6 +140,7 @@ class CS2Item {
   bool hasSamePricesAs(CS2Item other) =>
       currentPrice == other.currentPrice &&
       csfloatPrice == other.csfloatPrice &&
+      buffPrice == other.buffPrice &&
       priceChange24h == other.priceChange24h &&
       priceChange7d == other.priceChange7d &&
       priceChange30d == other.priceChange30d &&
@@ -145,7 +151,7 @@ class CS2Item {
   /// Items on a trade hold also say they aren't marketable, but those have a
   /// price, or at least a wear if they're too new to have one yet.
   bool get isUnsellable {
-    if (currentPrice > 0 || csfloatPrice != null || wear != null) return false;
+    if (currentPrice > 0 || csfloatPrice != null || buffPrice != null || wear != null) return false;
     return !(marketable ?? !_looksUnsellable);
   }
 
@@ -197,6 +203,7 @@ class CS2Item {
     'collection': collection,
     'floatValue': floatValue,
     'individualFloats': individualFloats.isNotEmpty ? individualFloats : null,
+    if (buffPrice != null) 'buffPrice': buffPrice,
     if (marketable != null) 'marketable': marketable,
   };
 
@@ -213,6 +220,7 @@ class CS2Item {
     isSouvenir: json['isSouvenir'] as bool? ?? false,
     currentPrice: (json['currentPrice'] as num).toDouble(),
     csfloatPrice: (json['csfloatPrice'] as num?)?.toDouble(),
+    buffPrice: (json['buffPrice'] as num?)?.toDouble(),
     priceChange24h: (json['priceChange24h'] as num?)?.toDouble(),
     priceChange7d: (json['priceChange7d'] as num?)?.toDouble(),
     priceChange30d: (json['priceChange30d'] as num?)?.toDouble(),

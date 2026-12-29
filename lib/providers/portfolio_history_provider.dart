@@ -22,6 +22,7 @@ final _settledTotalProvider = Provider<({String steamId, PortfolioTotal total})?
     total: (
       steam: ref.watch(portfolioValueProvider),
       csfloat: ref.watch(csfloatPortfolioValueProvider),
+      buff: ref.watch(buffPortfolioValueProvider),
       items: ref.watch(totalItemCountProvider),
     ),
   );
