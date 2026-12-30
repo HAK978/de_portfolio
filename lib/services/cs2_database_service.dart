@@ -112,7 +112,7 @@ class Cs2Catalog {
 class Cs2DatabaseService {
   static const _base = 'https://raw.githubusercontent.com/ByMykel/CSGO-API/main/public/api/en';
   static const _cacheFile = 'cs2_database_cache.json';
-  static const _cacheVersion = 3;
+  static const _cacheVersion = 4; // 3 could be missing whole categories
   static const _cacheMaxAge = Duration(days: 30);
 
   static const _endpoints = {
@@ -128,30 +128,37 @@ class Cs2DatabaseService {
   };
 
   /// Loads the catalog. Uses cache if fresh, otherwise downloads.
-  /// Pass [forceRefresh] to bypass the cache.
+  /// Pass [forceRefresh] to bypass the cache. Falls back to an old copy if the
+  /// download fails, and throws if there's none.
   Future<Cs2Catalog> loadCatalog({bool forceRefresh = false}) async {
     if (!forceRefresh) {
       final cached = await _loadCache();
       if (cached != null) return cached;
     }
-    final catalog = await _fetchAll();
-    await _saveCache(catalog);
-    return catalog;
+    try {
+      final catalog = await _fetchAll();
+      await _saveCache(catalog);
+      return catalog;
+    } catch (e) {
+      debugPrint('Catalog download failed: $e');
+      final old = await _loadCache(evenIfOld: true);
+      if (old == null || forceRefresh) rethrow;
+      return old;
+    }
   }
 
   Future<Cs2Catalog> _fetchAll() async {
     final all = <CS2Item>[];
     final caseMap = <String, CaseContents>{};
 
-    // Fetch all endpoints in parallel — they're independent.
+    // In parallel, but all or nothing: a catalog without, say, stickers would
+    // be kept for a month.
     final results = await Future.wait(_endpoints.entries.map((e) async {
       final kind = e.key;
       final url = e.value;
-      try {
-        final response = await http.get(Uri.parse(url));
+        final response = await http.get(Uri.parse(url)).timeout(const Duration(seconds: 60));
         if (response.statusCode != 200) {
-          debugPrint('Catalog fetch failed for $kind: ${response.statusCode}');
-          return <CS2Item>[];
+          throw Exception('The item list is unavailable (${response.statusCode}). Try again later.');
         }
         final data = jsonDecode(response.body) as List<dynamic>;
         debugPrint('Catalog: $kind returned ${data.length} raw entries');
@@ -175,10 +182,6 @@ class Cs2DatabaseService {
           }
         }
         return _parseEntries(kind, data);
-      } catch (e) {
-        debugPrint('Catalog fetch error for $kind: $e');
-        return <CS2Item>[];
-      }
     }));
 
     for (final list in results) {
@@ -388,7 +391,7 @@ class Cs2DatabaseService {
 
   // ── Cache ─────────────────────────────────────────────────────
 
-  Future<Cs2Catalog?> _loadCache() async {
+  Future<Cs2Catalog?> _loadCache({bool evenIfOld = false}) async {
     try {
       final dir = await getApplicationDocumentsDirectory();
       final file = File('${dir.path}/$_cacheFile');
@@ -405,7 +408,7 @@ class Cs2DatabaseService {
 
       final ts = data['timestamp'] as int? ?? 0;
       final cacheTime = DateTime.fromMillisecondsSinceEpoch(ts);
-      if (DateTime.now().difference(cacheTime) > _cacheMaxAge) {
+      if (!evenIfOld && DateTime.now().difference(cacheTime) > _cacheMaxAge) {
         debugPrint('Catalog cache expired — will re-fetch');
         return null;
       }

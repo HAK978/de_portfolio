@@ -44,6 +44,35 @@ void main() {
             )),
       );
 
+  test('a failed download is an error to retry, not an empty list kept for a month', () async {
+    final saved = File('${files.path}/cs2_database_cache.json');
+    // One category failing counts too.
+    for (final broken in ['/skins.json', '/stickers.json']) {
+      await expectLater(
+        http.runWithClient(
+          () => Cs2DatabaseService().loadCatalog(),
+          () => MockClient((request) async =>
+              http.Response('[]', request.url.path.endsWith(broken) ? 503 : 200)),
+        ),
+        throwsA(anything),
+      );
+      expect(saved.existsSync(), isFalse, reason: broken);
+    }
+    expect(await names(), hasLength(4)); // the next try works
+  });
+
+  test('an old copy is better than none while offline', () async {
+    await names();
+    final saved = File('${files.path}/cs2_database_cache.json');
+    final data = jsonDecode(saved.readAsStringSync()) as Map<String, dynamic>;
+    saved.writeAsStringSync(jsonEncode({...data, 'timestamp': 0}));
+    final catalog = await http.runWithClient(
+      () => Cs2DatabaseService().loadCatalog(),
+      () => MockClient((_) async => throw http.ClientException('offline')),
+    );
+    expect(catalog.items, hasLength(4));
+  });
+
   test('spells every version the way Steam does', () async {
     expect(await names(), [
       '★ Karambit | Doppler (Factory New)',
@@ -55,7 +84,7 @@ void main() {
 
   test('downloads the catalog again if a version with wrong names saved it', () async {
     File('${files.path}/cs2_database_cache.json').writeAsStringSync(jsonEncode({
-      'version': 2,
+      'version': 3,
       'timestamp': DateTime.now().millisecondsSinceEpoch,
       'items': [item('StatTrak™ ★ Karambit | Doppler (Factory New)').toJson()],
       'caseContents': <String, Object>{},

@@ -11,6 +11,7 @@ import '../services/csfloat_service.dart';
 import '../services/price_service.dart';
 import '../services/secure_setting.dart';
 import '../services/storage_service.dart';
+import '../utils/errors.dart';
 import 'auth_provider.dart';
 import 'price_provider.dart';
 import 'server_prices_provider.dart';
@@ -109,6 +110,9 @@ class PricingProgress {
 class StorageState {
   final bool isLoading;
   final List<StorageUnit> units;
+
+  /// The Steam account [units] belong to. Null if saved before 1.7.2.
+  final String? ownerId;
   final Set<String> loadingCaskets;
   final Set<String> pricingCaskets;
   final Map<String, PricingProgress> pricingProgress;
@@ -130,6 +134,7 @@ class StorageState {
   const StorageState({
     this.isLoading = false,
     this.units = const [],
+    this.ownerId,
     this.loadingCaskets = const {},
     this.pricingCaskets = const {},
     this.pricingProgress = const {},
@@ -141,9 +146,13 @@ class StorageState {
     this.csfloatBatchTotal = 0,
   });
 
+  /// Whether [units] are [steamId]'s, as far as we know.
+  bool belongsTo(String steamId) => ownerId == null || ownerId == steamId;
+
   StorageState copyWith({
     bool? isLoading,
     List<StorageUnit>? units,
+    String? ownerId,
     Set<String>? loadingCaskets,
     Set<String>? pricingCaskets,
     Map<String, PricingProgress>? pricingProgress,
@@ -157,6 +166,7 @@ class StorageState {
     return StorageState(
       isLoading: isLoading ?? this.isLoading,
       units: units ?? this.units,
+      ownerId: ownerId ?? this.ownerId,
       loadingCaskets: loadingCaskets ?? this.loadingCaskets,
       pricingCaskets: pricingCaskets ?? this.pricingCaskets,
       pricingProgress: pricingProgress ?? this.pricingProgress,
@@ -243,7 +253,7 @@ class StorageNotifier extends Notifier<StorageState> {
   /// when the list hasn't changed since the last successful sync.
   Future<void> syncItemNamesForPricing() async {
     final names = storageItemNamesForPricing(state.units);
-    if (names.isEmpty) return;
+    if (names.isEmpty || !state.belongsTo(ref.read(authProvider).steamId ?? '')) return;
     final signature = names.join('\n');
     if (signature == _syncedNames) return;
     try {
@@ -335,7 +345,7 @@ class StorageNotifier extends Notifier<StorageState> {
       }
 
       if (units.isNotEmpty) {
-        state = state.copyWith(units: units);
+        state = state.copyWith(units: units, ownerId: data['ownerId'] as String?);
         _applyServerPrices();
         syncItemNamesForPricing();
       }
@@ -351,6 +361,7 @@ class StorageNotifier extends Notifier<StorageState> {
       final file = File('${dir.path}/$_unitsIndexFile');
       final data = {
         'timestamp': DateTime.now().millisecondsSinceEpoch,
+        'ownerId': state.ownerId,
         'units': state.units.map((u) => {
           'id': u.id,
           'name': u.name,
@@ -372,6 +383,7 @@ class StorageNotifier extends Notifier<StorageState> {
     try {
       final service = await storageServiceWithKey(ref);
       final caskets = await service.getCaskets();
+      final ownerId = (await service.getStatus()).steamId;
 
       // Preserve already-loaded contents
       final existingUnits = {for (final u in state.units) u.id: u};
@@ -388,11 +400,11 @@ class StorageNotifier extends Notifier<StorageState> {
         );
       }).toList();
 
-      state = state.copyWith(isLoading: false, units: units);
+      state = state.copyWith(isLoading: false, units: units, ownerId: ownerId);
       await _saveUnitsIndex();
     } catch (e) {
       debugPrint('Failed to fetch caskets: $e');
-      state = state.copyWith(isLoading: false, error: e.toString());
+      state = state.copyWith(isLoading: false, error: describeError(e, service: 'the storage server'));
     }
   }
 
@@ -428,7 +440,7 @@ class StorageNotifier extends Notifier<StorageState> {
     } catch (e) {
       debugPrint('Failed to fetch contents for $casketId: $e');
       final newLoading = {...state.loadingCaskets}..remove(casketId);
-      state = state.copyWith(loadingCaskets: newLoading, error: e.toString());
+      state = state.copyWith(loadingCaskets: newLoading, error: describeError(e, service: 'the storage server'));
     }
   }
 
@@ -475,6 +487,7 @@ class StorageNotifier extends Notifier<StorageState> {
     state = state.copyWith(
       steamBatchFetched: 0,
       steamBatchTotal: 0,
+      error: state.error,
     );
     ref.read(lastOwnFetchProvider.notifier).markNow();
   }
@@ -500,6 +513,7 @@ class StorageNotifier extends Notifier<StorageState> {
     state = state.copyWith(
       csfloatBatchFetched: 0,
       csfloatBatchTotal: 0,
+      error: state.error,
     );
   }
 
@@ -522,6 +536,7 @@ class StorageNotifier extends Notifier<StorageState> {
   Future<void> _fetchMarketData(String casketId, List<CS2Item> items) async {
     final key = '${casketId}_steam';
     if (state.pricingCaskets.contains(key)) return;
+    String? failure;
 
     state = state.copyWith(
       pricingCaskets: {...state.pricingCaskets, key},
@@ -585,12 +600,15 @@ class StorageNotifier extends Notifier<StorageState> {
       }
     } catch (e) {
       debugPrint('Steam market data fetch failed for $casketId: $e');
+      failure = describeError(e);
+      _steamCanceled = true; // the other units would fail too
     } finally {
       final newPricing = {...state.pricingCaskets}..remove(key);
       final newProgress = {...state.pricingProgress}..remove(key);
       state = state.copyWith(
         pricingCaskets: newPricing,
         pricingProgress: newProgress,
+        error: failure ?? state.error,
       );
     }
   }
@@ -599,6 +617,7 @@ class StorageNotifier extends Notifier<StorageState> {
   Future<void> _fetchCsfloatData(String casketId, List<CS2Item> items) async {
     final key = '${casketId}_csfloat';
     if (state.pricingCaskets.contains(key)) return;
+    String? failure;
 
     // The CSFloat API key loads from secure storage at startup; wait for
     // that load if a fetch starts right after launch.
@@ -663,12 +682,15 @@ class StorageNotifier extends Notifier<StorageState> {
       state = state.copyWith(csfloatKeyRejected: true);
     } catch (e) {
       debugPrint('CSFloat data fetch failed for $casketId: $e');
+      failure = describeError(e, service: 'CSFloat');
+      _csfloatCanceled = true; // the other units would fail too
     } finally {
       final newPricing = {...state.pricingCaskets}..remove(key);
       final newProgress = {...state.pricingProgress}..remove(key);
       state = state.copyWith(
         pricingCaskets: newPricing,
         pricingProgress: newProgress,
+        error: failure ?? state.error,
       );
     }
   }

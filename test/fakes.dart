@@ -13,6 +13,7 @@ import 'package:de_portfolio/providers/preferences_provider.dart';
 import 'package:de_portfolio/providers/price_provider.dart';
 import 'package:de_portfolio/providers/storage_provider.dart';
 import 'package:de_portfolio/services/firestore_service.dart';
+import 'package:de_portfolio/services/portfolio_history_service.dart';
 import 'package:de_portfolio/services/preferences.dart';
 import 'package:de_portfolio/services/price_service.dart';
 import 'package:de_portfolio/services/steam_api_service.dart';
@@ -111,6 +112,13 @@ class FakeFirestore implements FirestoreService {
   Future<void> saveInventory(String steamId, List<CS2Item> items, {bool removeMissing = false}) async {}
   @override
   Future<bool> saveStorageItemNames(List<String> names) async => true;
+
+  /// The cloud's copy of the portfolio history.
+  final dailyTotals = <String, PortfolioTotal>{};
+  @override
+  Future<Map<String, PortfolioTotal>> loadDailyTotals(String steamId) async => {...dailyTotals};
+  @override
+  Future<void> saveDailyTotals(String steamId, Map<String, PortfolioTotal> days) async => dailyTotals.addAll(days);
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -187,10 +195,11 @@ class FakeStorageServer extends StorageService {
 
 /// Storage units that are there from the start, without reading files.
 class FakeStorage extends StorageNotifier {
-  FakeStorage(this.units);
+  FakeStorage(this.units, {this.ownerId});
   final List<StorageUnit> units;
+  final String? ownerId;
   @override
-  StorageState build() => StorageState(units: units);
+  StorageState build() => StorageState(units: units, ownerId: ownerId);
 }
 
 /// Waits for something that takes real time, such as reading a file.

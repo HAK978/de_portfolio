@@ -161,6 +161,48 @@ void main() {
       expect(recorded.last.steam, 45);
     });
   });
+
+  group('the backup of the daily totals', () {
+    PortfolioTotal worth(double steam) => (steam: steam, csfloat: 1, buff: null, inventory: null, items: 1);
+
+    test('brings back missing days, uploads missing ones, and keeps yours when they differ', () async {
+      useTempFiles();
+      final history = PortfolioHistoryService();
+      await history.record(owner, worth(20), at: DateTime(2026, 12, 23));
+      await history.record(owner, worth(30), at: DateTime(2026, 12, 24));
+      final cloud = FakeFirestore()..dailyTotals.addAll({'2026-12-22': worth(10), '2026-12-23': worth(99)});
+      final container = ProviderContainer(overrides: [
+        authProvider.overrideWith(FakeAuth.new),
+        firestoreServiceProvider.overrideWithValue(cloud),
+        portfolioHistoryServiceProvider.overrideWithValue(history),
+      ]);
+      addTearDown(container.dispose);
+      container.listen(historyBackupProvider, (_, _) {});
+      container.read(steamIdProvider.notifier).set(owner);
+      await pumpEventQueue();
+      expect(cloud.dailyTotals, hasLength(2), reason: 'not signed in yet');
+
+      (container.read(authProvider.notifier) as FakeAuth).signIn();
+      await waitFor(() => cloud.dailyTotals.length == 3);
+      expect(cloud.dailyTotals['2026-12-24']!.steam, 30);
+      final days = await history.load(owner);
+      expect({for (final e in days.entries) e.key: e.value.steam}, {'2026-12-22': 10, '2026-12-23': 20, '2026-12-24': 30});
+      expect(days.keys.first, '2026-12-22'); // in order
+    });
+
+    test('never mixes in another account', () async {
+      useTempFiles();
+      final cloud = FakeFirestore()..dailyTotals['2026-12-22'] = worth(10);
+      final container = ProviderContainer(overrides: [
+        authProvider.overrideWith(FakeAuth.new), firestoreServiceProvider.overrideWithValue(cloud),
+      ]);
+      addTearDown(container.dispose);
+      container.read(steamIdProvider.notifier).set('76561198000000002');
+      (container.read(authProvider.notifier) as FakeAuth).signIn(); // as [owner]
+      await container.read(historyBackupProvider.future);
+      expect(await PortfolioHistoryService().load('76561198000000002'), isEmpty);
+    });
+  });
 }
 
 class _ManualFetch extends PriceFetchNotifier {

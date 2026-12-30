@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
+import '../utils/errors.dart';
+
 /// Result of a price lookup for a single item.
 class PriceResult {
   final String marketHashName;
@@ -25,7 +27,7 @@ class PriceFetchProgress {
   final int fetched;
   final int total;
   final String currentItem;
-  final Map<String, double> prices; // all prices fetched so far
+  final Map<String, double> prices; // the ones found so far in this fetch
 
   const PriceFetchProgress({
     required this.fetched,
@@ -35,6 +37,22 @@ class PriceFetchProgress {
   });
 
   double get percent => total > 0 ? fetched / total : 0;
+}
+
+/// Stops a price fetch once this many requests in a row got no answer.
+class PriceFetchGuard {
+  PriceFetchGuard(this.service);
+  final String service;
+  static const _limit = 3;
+  int _inARow = 0;
+
+  void answered() => _inARow = 0;
+
+  /// Rethrows [error] if it's anything else, or the last straw.
+  void failed(Object error) {
+    if (!isConnectionError(error) || ++_inARow >= _limit) throw error;
+    debugPrint('$service did not answer: $error');
+  }
 }
 
 /// Result from search/render containing price and image URL.
@@ -62,7 +80,8 @@ class PriceService {
   /// Fetches the price for a single item from the Steam Market.
   ///
   /// Returns null if the item has no market listing (e.g., agents,
-  /// graffiti, or items that can't be sold on the market).
+  /// graffiti, or items that can't be sold on the market). Throws if Steam
+  /// doesn't answer.
   Future<PriceResult?> fetchPrice(String marketHashName) async {
     final uri = Uri.parse(_baseUrl).replace(queryParameters: {
       'appid': '730',
@@ -71,13 +90,13 @@ class PriceService {
     });
 
     try {
-      final response = await http.get(uri);
+      final response = await _get(uri);
 
       if (response.statusCode == 429) {
         // Rate limited — wait longer and retry once
         debugPrint('Rate limited, waiting 5s before retry: $marketHashName');
         await Future.delayed(const Duration(seconds: 5));
-        final retry = await http.get(uri);
+        final retry = await _get(uri);
         if (retry.statusCode == 200) {
           final retryData = jsonDecode(retry.body) as Map<String, dynamic>;
           if (retryData['success'] == true) {
@@ -115,63 +134,44 @@ class PriceService {
         ),
       );
     } catch (e) {
+      if (isConnectionError(e)) rethrow;
       debugPrint('Error fetching price for $marketHashName: $e');
       return null;
     }
   }
 
+  static Future<http.Response> _get(Uri uri) => http.get(uri).timeout(requestTimeout);
+
   /// Fetches prices for a list of items one by one from Steam Market.
-  /// Yields progress after each item. 1s delay between requests.
+  /// Yields progress after each item. 1s delay between requests. Fails if
+  /// Steam can't be reached.
   Stream<PriceFetchProgress> fetchPrices(List<String> marketHashNames) async* {
     final prices = <String, double>{};
+    final guard = PriceFetchGuard('Steam');
+    var fetchedCount = 0;
 
-    // Load cached prices first
-    final cached = await loadCachedPrices();
-    prices.addAll(cached);
-
-    final remaining = marketHashNames.where((n) => !cached.containsKey(n)).toList();
-
-    debugPrint('Price fetch: ${cached.length} cached, ${remaining.length} to fetch');
-
-    int fetchedCount = marketHashNames.length - remaining.length;
-
-    if (cached.isNotEmpty) {
-      yield PriceFetchProgress(
-        fetched: fetchedCount,
-        total: marketHashNames.length,
-        currentItem: 'Loaded ${cached.length} cached prices',
-        prices: Map.of(prices),
-      );
-    }
-
-    if (remaining.isEmpty) {
-      await _savePriceCache(prices);
-      return;
-    }
-
-    for (final name in remaining) {
-      final result = await fetchPrice(name);
-
-      if (result != null) {
-        final price = result.lowestPrice ?? result.medianPrice;
-        if (price != null) prices[name] = price;
+    try {
+      for (final name in marketHashNames) {
+        if (fetchedCount > 0) await Future.delayed(_delayBetweenRequests);
+        try {
+          final result = await fetchPrice(name);
+          guard.answered();
+          if (result?.lowestPrice ?? result?.medianPrice case final price?) prices[name] = price;
+        } catch (e) {
+          guard.failed(e);
+        }
+        fetchedCount++;
+        yield PriceFetchProgress(
+          fetched: fetchedCount,
+          total: marketHashNames.length,
+          currentItem: name,
+          prices: Map.of(prices),
+        );
       }
-
-      fetchedCount++;
-
-      yield PriceFetchProgress(
-        fetched: fetchedCount,
-        total: marketHashNames.length,
-        currentItem: name,
-        prices: Map.of(prices),
-      );
-
-      if (name != remaining.last) {
-        await Future.delayed(_delayBetweenRequests);
-      }
+    } finally {
+      // Also when it's cancelled. Search starts from these.
+      if (prices.isNotEmpty) await _savePriceCache(prices);
     }
-
-    await _savePriceCache(prices);
   }
 
   static const _imageBase =
@@ -187,6 +187,7 @@ class PriceService {
     final results = <String, MarketItemResult>{};
 
     debugPrint('Market data fetch: ${marketHashNames.length} items');
+    final guard = PriceFetchGuard('Steam');
 
     for (int i = 0; i < marketHashNames.length; i++) {
       final name = marketHashNames[i];
@@ -196,6 +197,7 @@ class PriceService {
         // Wrap in quotes for exact phrase matching
         final query = '"$name"';
         final batch = await _searchRender(query, count: 10);
+        guard.answered();
         // Try exact match first, then case-insensitive
         final match = batch.where((r) => r.hashName == name).firstOrNull
             ?? batch.where((r) => r.hashName.toLowerCase() == name.toLowerCase()).firstOrNull;
@@ -206,7 +208,7 @@ class PriceService {
           debugPrint('  → not found (${batch.length} results, none matched)');
         }
       } catch (e) {
-        debugPrint('  → error: $e');
+        guard.failed(e);
       }
 
       yield Map.of(results);
@@ -260,16 +262,16 @@ class PriceService {
       'sort_dir': 'desc',
     });
 
-    final response = await http.get(uri);
+    final response = await _get(uri);
 
     if (response.statusCode == 429) {
       debugPrint('search/render rate limited, waiting 15s...');
       await Future.delayed(const Duration(seconds: 15));
-      final retry = await http.get(uri);
+      final retry = await _get(uri);
       if (retry.statusCode == 429) {
         debugPrint('search/render still rate limited, waiting 30s...');
         await Future.delayed(const Duration(seconds: 30));
-        final retry2 = await http.get(uri);
+        final retry2 = await _get(uri);
         if (retry2.statusCode != 200) return [];
         return _parseSearchResults(retry2.body);
       }

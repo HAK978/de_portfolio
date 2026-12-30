@@ -9,6 +9,7 @@ import '../models/cs2_item.dart';
 import '../services/csfloat_service.dart';
 import '../services/price_service.dart';
 import '../services/secure_setting.dart';
+import '../utils/errors.dart';
 import 'inventory_provider.dart';
 import 'storage_provider.dart';
 
@@ -27,6 +28,9 @@ class PriceFetchState {
   final bool isFetching;
   final int fetched;
   final int total;
+
+  /// How many of the [fetched] items have a price.
+  final int priced;
   final String currentItem;
   final String? error;
 
@@ -34,6 +38,7 @@ class PriceFetchState {
     this.isFetching = false,
     this.fetched = 0,
     this.total = 0,
+    this.priced = 0,
     this.currentItem = '',
     this.error,
   });
@@ -42,6 +47,7 @@ class PriceFetchState {
     bool? isFetching,
     int? fetched,
     int? total,
+    int? priced,
     String? currentItem,
     String? error,
   }) {
@@ -49,6 +55,7 @@ class PriceFetchState {
       isFetching: isFetching ?? this.isFetching,
       fetched: fetched ?? this.fetched,
       total: total ?? this.total,
+      priced: priced ?? this.priced,
       currentItem: currentItem ?? this.currentItem,
       error: error,
     );
@@ -120,6 +127,7 @@ class PriceFetchNotifier extends Notifier<PriceFetchState> {
         state = state.copyWith(
           fetched: progress.fetched,
           total: progress.total,
+          priced: progress.prices.length,
           currentItem: progress.currentItem,
         );
 
@@ -130,17 +138,20 @@ class PriceFetchNotifier extends Notifier<PriceFetchState> {
       onDone: () {
         debugPrint('Price fetch complete: ${state.fetched}/${state.total}');
         ref.read(inventoryProvider.notifier).persistCurrentState();
-        ref.read(lastOwnFetchProvider.notifier).markNow();
+        if (state.priced > 0) ref.read(lastOwnFetchProvider.notifier).markNow();
         state = state.copyWith(isFetching: false);
         _subscription = null;
         // Also refresh Steam prices for all loaded storage units
         ref.read(storageProvider.notifier).fetchAllStorageSteamPrices();
       },
+      // Otherwise onDone runs as well, which clears the error again.
+      cancelOnError: true,
       onError: (error) {
         debugPrint('Price fetch error: $error');
+        ref.read(inventoryProvider.notifier).persistCurrentState(); // what it did get
         state = state.copyWith(
           isFetching: false,
-          error: error.toString(),
+          error: describeError(error),
         );
         _subscription = null;
       },
@@ -297,6 +308,7 @@ class CsfloatFetchNotifier extends Notifier<PriceFetchState> {
         state = state.copyWith(
           fetched: progress.fetched,
           total: progress.total,
+          priced: progress.prices.length,
           currentItem: progress.currentItem,
         );
         ref.read(inventoryProvider.notifier).updateCsfloatPrices(progress.prices, persist: false);
@@ -313,9 +325,10 @@ class CsfloatFetchNotifier extends Notifier<PriceFetchState> {
       cancelOnError: true,
       onError: (error) {
         debugPrint('CSFloat fetch error: $error');
+        ref.read(inventoryProvider.notifier).persistCurrentState(); // what it did get
         state = state.copyWith(
           isFetching: false,
-          error: error.toString(),
+          error: describeError(error, service: 'CSFloat'),
         );
         _subscription = null;
       },

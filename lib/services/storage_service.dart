@@ -5,6 +5,17 @@ import 'package:http/http.dart' as http;
 
 import '../models/cs2_item.dart';
 
+/// Whether the API key is safe to send to [url]: encrypted, or a server on this
+/// device or your own network.
+bool isSafeStorageUrl(String url) {
+  final uri = Uri.tryParse(url);
+  if (uri == null || uri.host.isEmpty) return false;
+  return uri.scheme == 'https' ||
+      uri.scheme == 'http' &&
+          (uri.host == 'localhost' ||
+              RegExp(r'^(127|10|192\.168|172\.(1[6-9]|2\d|3[01]))\.[\d.]+$').hasMatch(uri.host));
+}
+
 /// Client for the storage service (storage-service/ in this repo), which
 /// stays logged in to Steam on a small GCE VM and reads storage-unit
 /// contents from the CS2 Game Coordinator.

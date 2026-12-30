@@ -13,7 +13,9 @@ import '../../providers/server_prices_provider.dart';
 import '../../services/case_pool.dart';
 import '../../services/cs2_database_service.dart';
 import '../../services/market_links.dart';
+import '../../services/price_service.dart' show MarketItemResult;
 import '../../theme/app_theme.dart';
+import '../../utils/errors.dart';
 import '../../utils/money.dart';
 import '../../widgets/case_drop_status_badge.dart';
 import '../../widgets/float_bar.dart';
@@ -67,11 +69,10 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
       // Use search/render instead of priceoverview — priceoverview
       // routinely returns "not listed" for items that have live
       // listings (it only reflects items with *recent sales*).
-      final steamFuture = priceService.fetchPriceViaSearch(item.marketHashName);
-      final csfloatFuture = csfloatService.fetchPrice(item.marketHashName);
-
-      final steamMatch = await steamFuture;
-      final csfloatPrice = await csfloatFuture;
+      final [steamMatch as MarketItemResult?, csfloatPrice as double?] = await Future.wait([
+        priceService.fetchPriceViaSearch(item.marketHashName),
+        csfloatService.fetchPrice(item.marketHashName),
+      ]);
 
       if (!mounted) return;
 
@@ -86,7 +87,7 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
       if (!mounted) return;
       setState(() {
         _fetchingPrices = false;
-        _fetchError = e.toString();
+        _fetchError = describeError(e, service: 'the markets');
       });
     }
   }
@@ -386,7 +387,7 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
         if (_fetchError != null) ...[
           const SizedBox(height: 8),
           Text(
-            'Fetch error: $_fetchError',
+            _fetchError!,
             style: const TextStyle(color: Colors.redAccent, fontSize: 12),
           ),
         ],

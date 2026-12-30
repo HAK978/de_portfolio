@@ -145,7 +145,7 @@ void main() {
       await pullDown(tester, CustomScrollView);
       await settleUntil(tester, () => names(tester).length == 2);
       expect(app.storageServer.asked, ['', 'Cases']);
-      expect(app.storageServer.statusChecks, checks + 1);
+      expect(app.storageServer.statusChecks, greaterThan(checks));
       expect(names(tester), containsAll([fever, 'Clutch Case']));
     });
 

@@ -5,7 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
-import 'price_service.dart' show PriceFetchProgress;
+import '../utils/errors.dart';
+import 'price_service.dart' show PriceFetchGuard, PriceFetchProgress;
 
 /// Snapshot of CSFloat's rate-limit headers from the most recent
 /// response. Callers can consult [CsfloatService.lastRateLimit] before
@@ -99,7 +100,7 @@ class CsfloatService {
   /// Fetches the lowest listing price for a single item on CSFloat.
   ///
   /// Returns the price in dollars (converted from cents), or null
-  /// if there are no listings for this item.
+  /// if there are no listings for this item. Throws if CSFloat doesn't answer.
   Future<double?> fetchPrice(String marketHashName) async {
     final uri = Uri.parse(_baseUrl).replace(queryParameters: {
       'market_hash_name': marketHashName,
@@ -115,7 +116,7 @@ class CsfloatService {
         headers['Authorization'] = apiKey!;
       }
 
-      final response = await http.get(uri, headers: headers);
+      final response = await http.get(uri, headers: headers).timeout(requestTimeout);
       _parseRateLimitHeaders(response);
 
       if (response.statusCode == 429) {
@@ -128,7 +129,7 @@ class CsfloatService {
         debugPrint('CSF 429 RATE LIMITED: $marketHashName — '
             'waiting ${clamped.inSeconds}s until reset');
         await Future.delayed(clamped);
-        final retry = await http.get(uri, headers: headers);
+        final retry = await http.get(uri, headers: headers).timeout(requestTimeout);
         _parseRateLimitHeaders(retry);
         _keyRejected = _isKeyRejection(retry);
         if (retry.statusCode == 200) {
@@ -152,6 +153,7 @@ class CsfloatService {
       }
       return price;
     } catch (e) {
+      if (isConnectionError(e)) rethrow;
       debugPrint('CSF EXCEPTION: $marketHashName — $e');
       return null;
     }
@@ -184,87 +186,45 @@ class CsfloatService {
   /// so the UI can show the same progress pattern. Ends with a
   /// [CsfloatKeyException] if CSFloat doesn't accept the API key.
   Stream<PriceFetchProgress> fetchPrices(List<String> marketHashNames) async* {
-    debugPrint('═══ CSFloat fetch start ═══');
-    debugPrint('CSF API key: ${apiKey != null ? "YES" : "NO KEY"}');
-    debugPrint('CSF items requested: ${marketHashNames.length}');
-
     final prices = <String, double>{};
+    final guard = PriceFetchGuard('CSFloat');
+    var fetchedCount = 0;
 
-    // Load cached prices first
-    final cached = await loadCachedPrices();
-    prices.addAll(cached);
+    try {
+      for (final name in marketHashNames) {
+        if (fetchedCount > 0) await Future.delayed(_delayBetweenRequests);
 
-    final toFetch = marketHashNames
-        .where((name) => !cached.containsKey(name))
-        .toList();
-
-    // Only count cached items that are in the current request
-    int fetchedCount = marketHashNames.length - toFetch.length;
-
-    debugPrint('CSF cache hits: $fetchedCount/${marketHashNames.length}, to fetch: ${toFetch.length}');
-
-    if (fetchedCount > 0) {
-      yield PriceFetchProgress(
-        fetched: fetchedCount,
-        total: marketHashNames.length,
-        currentItem: 'Loaded $fetchedCount cached CSFloat prices',
-        prices: Map.of(prices),
-      );
-    }
-
-    int newPriced = 0;
-    int noListing = 0;
-
-    for (final name in toFetch) {
-      // Preflight throttle using the rate-limit headers from the last
-      // response. If we're nearly out of budget, sleep until the
-      // window resets — same pattern the search drainer uses, applied
-      // here so the inventory + storage batch fetches don't blindly
-      // burn the remaining quota and trip 429s.
-      final rl = _lastRateLimit;
-      if (rl != null && rl.remaining <= 2) {
-        final wait = rl.timeUntilReset();
-        if (wait > Duration.zero) {
-          final clamped = Duration(
-            seconds: (wait.inSeconds + 1).clamp(1, 120),
-          );
-          debugPrint('CSF batch preflight: remaining=${rl.remaining}, '
-              'waiting ${clamped.inSeconds}s until reset');
-          await Future.delayed(clamped);
+        // If we're nearly out of requests, wait for CSFloat to allow more
+        // instead of being refused.
+        final limit = _lastRateLimit;
+        if (limit != null && limit.remaining <= 2) {
+          final wait = limit.timeUntilReset();
+          if (wait > Duration.zero) {
+            await Future.delayed(Duration(seconds: (wait.inSeconds + 1).clamp(1, 120)));
+          }
         }
+
+        try {
+          final price = await fetchPrice(name);
+          guard.answered();
+          if (price != null) prices[name] = price;
+        } catch (e) {
+          guard.failed(e);
+        }
+        if (_keyRejected) throw const CsfloatKeyException();
+
+        fetchedCount++;
+        yield PriceFetchProgress(
+          fetched: fetchedCount,
+          total: marketHashNames.length,
+          currentItem: name,
+          prices: Map.of(prices),
+        );
       }
-
-      final price = await fetchPrice(name);
-      if (_keyRejected) throw const CsfloatKeyException();
-
-      if (price != null) {
-        prices[name] = price;
-        newPriced++;
-      } else {
-        noListing++;
-      }
-
-      fetchedCount++;
-
-      yield PriceFetchProgress(
-        fetched: fetchedCount,
-        total: marketHashNames.length,
-        currentItem: name,
-        prices: Map.of(prices),
-      );
-
-      if (name != toFetch.last) {
-        await Future.delayed(_delayBetweenRequests);
-      }
+    } finally {
+      // Also when it's cancelled. Search starts from these.
+      if (prices.isNotEmpty) await _savePriceCache(prices);
     }
-
-    // Count how many of the requested items actually have prices
-    final totalPriced = marketHashNames.where((n) => prices.containsKey(n)).length;
-    debugPrint('═══ CSFloat fetch done ═══');
-    debugPrint('CSF results: $totalPriced/${marketHashNames.length} items have prices');
-    debugPrint('CSF this run: $newPriced new prices, $noListing no listing');
-
-    await _savePriceCache(prices);
   }
 
   Future<Map<String, double>> loadCachedPrices() async {

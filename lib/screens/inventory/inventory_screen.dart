@@ -10,6 +10,7 @@ import '../../models/item_filters.dart';
 import '../../providers/inventory_provider.dart';
 import '../../providers/preferences_provider.dart';
 import '../../theme/app_theme.dart';
+import '../../utils/errors.dart';
 import '../../widgets/item_card.dart';
 import '../../widgets/inventory_loading.dart';
 import '../../widgets/shown_items_summary.dart';
@@ -309,7 +310,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
     if (inventoryAsync is AsyncError) {
       return InventoryLoading(
         title: 'Inventory',
-        error: inventoryAsync.error.toString(),
+        error: describeError(inventoryAsync.error!),
         onRetry: () => ref.read(inventoryProvider.notifier).refresh(),
       );
     }

@@ -8,6 +8,7 @@ import '../../providers/inventory_provider.dart';
 import '../../providers/price_history_provider.dart';
 import '../../providers/price_provider.dart';
 import '../../providers/storage_provider.dart';
+import '../../services/storage_service.dart' show isSafeStorageUrl;
 import '../auth/steam_login_screen.dart';
 import '../../widgets/update_card.dart';
 
@@ -100,6 +101,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     if (!mounted) return;
     final url = _storageUrlController.text.trim();
     final key = _storageApiKeyController.text.trim();
+    if (url.isNotEmpty && !isSafeStorageUrl(url)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('The address has to start with https://, or your key could be read on the way.')),
+      );
+      return;
+    }
     if (url.isNotEmpty) {
       ref.read(storageServiceUrlProvider.notifier).set(url);
     }

@@ -18,9 +18,27 @@ typedef PortfolioTotal = ({
   int items,
 });
 
+Map<String, dynamic> totalToJson(PortfolioTotal total) => {
+  'steam': _cents(total.steam),
+  'csfloat': _cents(total.csfloat),
+  if (total.buff case final buff?) 'buff': _cents(buff),
+  if (total.inventory case final inventory?) 'inventory': _cents(inventory),
+  'items': total.items,
+};
+
+PortfolioTotal totalFromJson(Map<String, dynamic> json) => (
+  steam: (json['steam'] as num).toDouble(),
+  csfloat: (json['csfloat'] as num).toDouble(),
+  buff: (json['buff'] as num?)?.toDouble(),
+  inventory: (json['inventory'] as num?)?.toDouble(),
+  items: (json['items'] as num).toInt(),
+);
+
+double _cents(double value) => (value * 100).roundToDouble() / 100;
+
 /// Keeps one portfolio total per day, so a value chart has history to show.
 ///
-/// Saved only on this phone, one file per Steam account:
+/// One file per Steam account, backed up to the cloud (see historyBackupProvider):
 /// `{"2026-12-22": {"steam": 1234.56, "csfloat": 1101.2, "buff": 1088.4,
 /// "inventory": 420.1, "items": 2811}}`
 class PortfolioHistoryService {
@@ -39,14 +57,42 @@ class PortfolioHistoryService {
     final days = jsonDecode(await file.readAsString()) as Map<String, dynamic>;
     return {
       for (final MapEntry(key: day, value: total) in days.entries)
-        day: (
-          steam: (total['steam'] as num).toDouble(),
-          csfloat: (total['csfloat'] as num).toDouble(),
-          buff: (total['buff'] as num?)?.toDouble(),
-          inventory: (total['inventory'] as num?)?.toDouble(),
-          items: total['items'] as int,
-        ),
+        day: totalFromJson(total as Map<String, dynamic>),
     };
+  }
+
+  Future<void> _save(String steamId, Map<String, PortfolioTotal> days) async {
+    final inOrder = days.keys.toList()..sort();
+    await writeWhole(
+      await _file(steamId),
+      jsonEncode({for (final day in inOrder) day: totalToJson(days[day]!)}),
+    );
+  }
+
+  static String dayOf(DateTime time) => _dayFormat.format(time);
+
+  /// Adds the days in [backup] that this phone doesn't have. Returns the days
+  /// the backup is missing.
+  Future<Map<String, PortfolioTotal>> mergeBackup(
+    String steamId,
+    Map<String, PortfolioTotal> backup,
+  ) async {
+    var missing = <String, PortfolioTotal>{};
+    await (_lastSave = _lastSave.then((_) async {
+      try {
+        final days = await load(steamId);
+        missing = {
+          for (final MapEntry(:key, :value) in days.entries)
+            if (!backup.containsKey(key)) key: value,
+        };
+        if (backup.keys.any((day) => !days.containsKey(day))) {
+          await _save(steamId, {...backup, ...days});
+        }
+      } catch (e) {
+        debugPrint('Could not merge the history backup: $e');
+      }
+    }));
+    return missing;
   }
 
   /// Saves [total] for the day [at] falls on, replacing an earlier one from
@@ -58,21 +104,10 @@ class PortfolioHistoryService {
   Future<void> _record(String steamId, PortfolioTotal total, DateTime at) async {
     try {
       final days = await load(steamId);
-      days[_dayFormat.format(at)] = total;
-      await writeWhole(await _file(steamId), jsonEncode({
-        for (final MapEntry(key: day, value: total) in days.entries)
-          day: {
-            'steam': _cents(total.steam),
-            'csfloat': _cents(total.csfloat),
-            if (total.buff case final buff?) 'buff': _cents(buff),
-            if (total.inventory case final inventory?) 'inventory': _cents(inventory),
-            'items': total.items,
-          },
-      }));
+      days[dayOf(at)] = total;
+      await _save(steamId, days);
     } catch (e) {
       debugPrint('Could not save the portfolio total: $e');
     }
   }
-
-  static double _cents(double value) => (value * 100).roundToDouble() / 100;
 }

@@ -11,6 +11,7 @@ import '../../providers/price_provider.dart';
 import '../../providers/server_prices_provider.dart';
 import '../../providers/storage_provider.dart';
 import '../../services/firestore_service.dart';
+import '../../utils/errors.dart';
 import '../../widgets/item_card.dart';
 import '../../widgets/portfolio_summary_v2.dart';
 import '../../widgets/value_chart.dart';
@@ -153,7 +154,7 @@ class HomeScreen extends ConsumerWidget {
                 Icon(Icons.error_outline, size: 64, color: Colors.redAccent[100]),
                 const SizedBox(height: 16),
                 Text(
-                  error.toString(),
+                  describeError(error),
                   textAlign: TextAlign.center,
                   style: const TextStyle(color: Colors.redAccent),
                 ),
@@ -413,7 +414,7 @@ class _PriceFetchCard extends StatelessWidget {
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
-                      '$label: ${priceFetch.fetched} items priced',
+                      '$label: ${priceFetch.priced} of ${priceFetch.total} items priced',
                       style: TextStyle(color: Colors.greenAccent[100], fontSize: 13),
                     ),
                   ),

@@ -113,6 +113,7 @@ class _DePortfolioAppState extends ConsumerState<DePortfolioApp>
   @override
   Widget build(BuildContext context) {
     ref.watch(portfolioRecorderProvider); // saves each day's total
+    ref.listen(historyBackupProvider, (_, _) {}); // and backs them up
 
     return MaterialApp.router(
       title: 'de_portfolio',

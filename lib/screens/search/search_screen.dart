@@ -11,6 +11,7 @@ import '../../providers/search_prices_provider.dart';
 import '../../services/case_pool.dart';
 import '../../services/csfloat_service.dart';
 import '../../theme/app_theme.dart';
+import '../../utils/errors.dart';
 
 /// Holds the current search query for the Search tab.
 final searchCatalogQueryProvider =
@@ -647,7 +648,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                       const Icon(Icons.error_outline, size: 48, color: Colors.redAccent),
                       const SizedBox(height: 12),
                       Text(
-                        'Could not load catalog: $e',
+                        describeError(e, service: 'the item list'),
                         textAlign: TextAlign.center,
                         style: const TextStyle(color: Colors.redAccent),
                       ),

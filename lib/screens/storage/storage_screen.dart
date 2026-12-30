@@ -6,6 +6,7 @@ import '../../models/cs2_collections.dart';
 import '../../models/cs2_item.dart';
 import '../../models/item_filters.dart';
 import '../../models/storage_unit.dart';
+import '../../providers/inventory_provider.dart' show steamIdProvider;
 import '../../providers/preferences_provider.dart';
 import '../../providers/price_provider.dart';
 import '../../providers/storage_provider.dart';
@@ -542,6 +543,15 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
                 child: ShownItemsSummary(
                   items: filteredItems.values.expand((items) => items),
                 ),
+              ),
+            ),
+
+          if (storage.units.isNotEmpty && !storage.belongsTo(ref.watch(steamIdProvider)))
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 16, 4),
+              child: Text(
+                'These belong to a different Steam account, so they don\'t count in your total.',
+                style: TextStyle(color: Colors.amber[200], fontSize: 13),
               ),
             ),
 

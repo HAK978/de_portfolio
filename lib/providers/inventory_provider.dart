@@ -1,15 +1,14 @@
-import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:http/http.dart' show ClientException;
 import 'package:path_provider/path_provider.dart';
 
 import '../models/cs2_item.dart';
 import '../models/item_filters.dart';
 import '../models/storage_unit.dart';
 import '../services/steam_api_service.dart';
+import '../utils/errors.dart';
 import 'auth_provider.dart'; // for firestoreServiceProvider
 import 'preferences_provider.dart';
 import 'server_prices_provider.dart';
@@ -362,19 +361,13 @@ class InventoryNotifier extends AsyncNotifier<List<CS2Item>> {
       return null;
     } catch (e, stack) {
       if (!ref.mounted) return null;
-      if (state.asData?.value.isNotEmpty ?? false) return _describeError(e);
+      if (state.asData?.value.isNotEmpty ?? false) return describeError(e);
       // Nothing to keep on screen, so the error takes its place.
       state = AsyncValue.error(e, stack);
       return null;
     }
   }
 
-  static String _describeError(Object e) => switch (e) {
-    ClientException() || SocketException() || TimeoutException() =>
-      'Could not reach Steam. Check your connection and try again.',
-    FormatException(:final message) => message,
-    _ => '$e'.replaceFirst('Exception: ', ''),
-  };
 }
 
 /// Provides only items in the main inventory (not in storage units).
@@ -391,7 +384,8 @@ final mainInventoryProvider = Provider<List<CS2Item>>((ref) {
 /// Used by the home screen for stats and portfolio values.
 final storageUnitsProvider = Provider<List<StorageUnit>>((ref) {
   final storage = ref.watch(storageProvider);
-  return storage.units;
+  // They're only yours if you're signed in to the account they belong to.
+  return storage.belongsTo(ref.watch(steamIdProvider)) ? storage.units : const [];
 });
 
 /// All storage items flattened from all units.

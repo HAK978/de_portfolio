@@ -1,6 +1,9 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../services/firestore_service.dart';
 import '../services/portfolio_history_service.dart';
+import 'auth_provider.dart';
 import 'inventory_provider.dart';
 import 'price_provider.dart';
 import 'server_prices_provider.dart';
@@ -43,6 +46,34 @@ final portfolioRecorderProvider = Provider<void>((ref) {
   ref.listen(_settledTotalProvider, (_, settled) async {
     if (settled == null) return;
     await history.record(settled.steamId, settled.total, at: DateTime.now());
-    if (ref.mounted) ref.invalidate(portfolioHistoryProvider); // the chart shows it too
+    if (!ref.mounted) return;
+    ref.invalidate(portfolioHistoryProvider); // the chart shows it too
+    await _backUp(ref.read(firestoreServiceProvider), settled.steamId, {
+      PortfolioHistoryService.dayOf(DateTime.now()): settled.total,
+    });
   }, fireImmediately: true);
 });
+
+Future<void> _backUp(FirestoreService cloud, String steamId, Map<String, PortfolioTotal> days) async {
+  try {
+    await cloud.saveDailyTotals(steamId, days);
+  } catch (e) {
+    debugPrint('Could not back up the portfolio history: $e');
+  }
+}
+
+/// Once signed in, brings back days this phone is missing (after a reinstall,
+/// or on a new phone) and backs up the ones the cloud is. The app's root widget
+/// keeps this running.
+final historyBackupProvider = FutureProvider<void>((ref) async {
+  final steamId = ref.watch(steamIdProvider);
+  final signedInAs = ref.watch(authProvider.select((auth) => auth.isLoggedIn ? auth.steamId : null));
+  if (steamId.isEmpty || steamId != signedInAs) return;
+
+  final cloud = ref.watch(firestoreServiceProvider);
+  final history = ref.watch(portfolioHistoryServiceProvider);
+  final missing = await history.mergeBackup(steamId, await cloud.loadDailyTotals(steamId));
+  if (!ref.mounted) return;
+  ref.invalidate(portfolioHistoryProvider);
+  if (missing.isNotEmpty) await _backUp(cloud, steamId, missing);
+}, retry: (_, _) => null);

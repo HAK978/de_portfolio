@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 
 import '../models/cs2_item.dart';
 import 'inventory_sync.dart';
+import 'portfolio_history_service.dart';
 
 /// Handles all Firestore read/write operations.
 ///
@@ -90,20 +91,6 @@ class FirestoreService {
 
   // ── User Profile ──────────────────────────────────────────
 
-  /// Creates or updates a user document after login.
-  Future<void> saveUserProfile({
-    required String steamId,
-    String? displayName,
-    String? avatarUrl,
-  }) async {
-    if (_quotaExhausted || !isAuthenticated) return;
-    await _db.collection('users').doc(steamId).set({
-      'displayName': displayName ?? '',
-      'avatarUrl': avatarUrl ?? '',
-      'lastSync': FieldValue.serverTimestamp(),
-    }, SetOptions(merge: true));
-  }
-
   /// Saves the distinct item names in the signed-in user's storage units so
   /// the scheduled price job prices them too (it otherwise only sees synced
   /// inventories). Names only, never contents or quantities. Returns false
@@ -118,10 +105,20 @@ class FirestoreService {
     return true;
   }
 
-  /// Gets user profile data.
-  Future<Map<String, dynamic>?> getUserProfile(String steamId) async {
-    final doc = await _db.collection('users').doc(steamId).get();
-    return doc.data();
+  /// The backed-up portfolio totals by day, from the user's own document.
+  Future<Map<String, PortfolioTotal>> loadDailyTotals(String steamId) async {
+    final doc = await _db.collection('users').doc(steamId)
+        .get(const GetOptions(source: Source.server));
+    final days = doc.data()?['dailyTotals'] as Map<String, dynamic>? ?? {};
+    return days.map((day, total) => MapEntry(day, totalFromJson(total as Map<String, dynamic>)));
+  }
+
+  /// Adds [days] to the backup, replacing the same days.
+  Future<void> saveDailyTotals(String steamId, Map<String, PortfolioTotal> days) async {
+    if (_quotaExhausted || FirebaseAuth.instance.currentUser?.uid != steamId) return;
+    await _db.collection('users').doc(steamId).set({
+      'dailyTotals': days.map((day, total) => MapEntry(day, totalToJson(total))),
+    }, SetOptions(merge: true));
   }
 
   // ── Inventory ─────────────────────────────────────────────
