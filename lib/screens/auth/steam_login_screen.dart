@@ -137,7 +137,7 @@ class _SteamLoginScreenState extends ConsumerState<SteamLoginScreen> {
     canPop: !_verifying,
     child: Scaffold(
       appBar: AppBar(title: const Text('Sign in with Steam')),
-      body: Stack(children: [
+      body: SafeArea(top: false, child: Stack(children: [
         if (_error != null)
           Center(child: Padding(
             padding: const EdgeInsets.all(24),
@@ -150,7 +150,7 @@ class _SteamLoginScreenState extends ConsumerState<SteamLoginScreen> {
         else if (_controller != null)
           AbsorbPointer(absorbing: _verifying, child: WebViewWidget(controller: _controller!)),
         if (_loading) const LinearProgressIndicator(),
-      ]),
+      ])),
     ),
   );
 }

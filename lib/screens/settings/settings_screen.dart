@@ -276,7 +276,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ),
       ),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        // Room for the phone's own navigation bar, which this page reaches.
+        padding: const EdgeInsets.all(16) +
+            EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
         children: [
           // Steam login
           _buildSteamLoginCard(currentId, ref.watch(steamLoginCookieProvider), ref),

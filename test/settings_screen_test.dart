@@ -122,4 +122,18 @@ void main() {
     await settle(tester);
     expect(saved.keys, ['storage_api_key']);
   });
+
+  testWidgets('scrolls clear of the phone\'s navigation bar', (tester) async {
+    tester.view
+      ..physicalSize = const Size(1200, 700)
+      ..devicePixelRatio = 1
+      ..padding = const FakeViewPadding(bottom: 48);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const ProviderScope(child: MaterialApp(home: SettingsScreen())));
+    await tester.drag(find.byType(ListView), const Offset(0, -5000));
+    await settle(tester);
+    final last = tester.getRect(find.byType(Card).last);
+    expect(last.bottom, lessThanOrEqualTo(700 - 48));
+    expect(last.bottom, greaterThan(700 - 48 - 60), reason: 'really scrolled to the end');
+  });
 }
