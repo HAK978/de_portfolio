@@ -27,6 +27,13 @@ class CS2Colors {
   }
 }
 
+/// "#d32ce6" as a color. Gray if it isn't one.
+Color colorFromHex(String hex) {
+  final digits = hex.replaceAll('#', '');
+  final value = digits.length == 6 ? int.tryParse(digits, radix: 16) : null;
+  return value == null ? CS2Colors.consumerGrade : Color(0xFF000000 | value);
+}
+
 /// Each market's prices have their own color everywhere. Steam's are white.
 abstract final class MarketColors {
   static const buff = Color(0xFFFFB74D);

@@ -49,6 +49,15 @@ const steamRarities = [
   'Base Grade',
 ];
 
+/// Every wear, best first.
+const steamWears = [
+  'Factory New',
+  'Minimal Wear',
+  'Field-Tested',
+  'Well-Worn',
+  'Battle-Scarred',
+];
+
 /// The [names] to offer as filters: those your items have, so that every one
 /// matches something, plus any already [selected], so it can be turned off.
 List<String> filterOptions(

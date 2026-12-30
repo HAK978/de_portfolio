@@ -813,7 +813,7 @@ class _CaseContentsSection extends ConsumerWidget {
               Text(
                 rarity,
                 style: TextStyle(
-                  color: _parseHexColor(grouped[rarity]!.first.rarityColor),
+                  color: colorFromHex(grouped[rarity]!.first.rarityColor),
                   fontSize: 11,
                   fontWeight: FontWeight.w600,
                 ),
@@ -836,7 +836,7 @@ class _CaseDropTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = _parseHexColor(drop.rarityColor);
+    final color = colorFromHex(drop.rarityColor);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
@@ -883,12 +883,4 @@ class _CaseDropTile extends StatelessWidget {
       ),
     );
   }
-}
-
-Color _parseHexColor(String hex) {
-  final clean = hex.replaceAll('#', '');
-  if (clean.length != 6) return const Color(0xFFB0C3D9);
-  final value = int.tryParse(clean, radix: 16);
-  if (value == null) return const Color(0xFFB0C3D9);
-  return Color(0xFF000000 | value);
 }

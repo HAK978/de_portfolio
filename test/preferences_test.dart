@@ -6,8 +6,8 @@ import 'dart:io';
 
 import 'package:de_portfolio/models/cs2_item.dart';
 import 'package:de_portfolio/providers/inventory_provider.dart';
+import 'package:de_portfolio/providers/list_filters.dart';
 import 'package:de_portfolio/providers/preferences_provider.dart';
-import 'package:de_portfolio/screens/inventory/inventory_screen.dart';
 import 'package:de_portfolio/screens/search/search_screen.dart';
 import 'package:de_portfolio/services/preferences.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -33,7 +33,7 @@ void main() {
 
   test('every choice is still there after closing the app', () async {
     final (first, preferences) = await launch();
-    first.read(sortOptionProvider.notifier).set(SortOption.nameAsc);
+    first.read(inventoryFiltersProvider.notifier).sortBy(SortOption.nameAsc);
     first.read(searchSortProvider.notifier).set(SearchSortOption.priceAsc);
     first.read(moversFilterProvider.notifier)
       ..setPeriod(PricePeriod.month)
@@ -45,7 +45,7 @@ void main() {
     await preferences.saved;
 
     final (second, _) = await launch();
-    expect(second.read(sortOptionProvider), SortOption.nameAsc);
+    expect(second.read(inventoryFiltersProvider).sort, SortOption.nameAsc);
     expect(second.read(searchSortProvider), SearchSortOption.priceAsc);
     final movers = second.read(moversFilterProvider);
     expect(movers.period, PricePeriod.month);
@@ -58,7 +58,7 @@ void main() {
 
   test('the first launch uses the defaults', () async {
     final (container, _) = await launch();
-    expect(container.read(sortOptionProvider), SortOption.priceDesc);
+    expect(container.read(inventoryFiltersProvider).sort, SortOption.priceDesc);
     expect(container.read(moversFilterProvider).period, PricePeriod.day);
     expect(container.read(moversFilterProvider).minPrice, 1);
     expect(container.read(hideAmountsProvider), isFalse);
@@ -76,11 +76,11 @@ void main() {
 
   test('a broken file or an unknown value gives the defaults, not a crash', () async {
     file.writeAsStringSync('{"inventorySort": ');
-    expect((await launch()).$1.read(sortOptionProvider), SortOption.priceDesc);
+    expect((await launch()).$1.read(inventoryFiltersProvider).sort, SortOption.priceDesc);
 
     file.writeAsStringSync('{"inventorySort": "byMagic", "hideAmounts": "yes", "moversMinPrice": 3}');
     final (container, _) = await launch();
-    expect(container.read(sortOptionProvider), SortOption.priceDesc);
+    expect(container.read(inventoryFiltersProvider).sort, SortOption.priceDesc);
     expect(container.read(hideAmountsProvider), isFalse);
     expect(container.read(moversFilterProvider).minPrice, 3);
   });

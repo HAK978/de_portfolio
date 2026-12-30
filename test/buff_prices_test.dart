@@ -2,6 +2,7 @@
 // CSFloat's: in the total, in lists, on the item page and when sorting.
 
 import 'package:de_portfolio/providers/inventory_provider.dart';
+import 'package:de_portfolio/providers/list_filters.dart';
 import 'package:de_portfolio/screens/inventory/inventory_screen.dart';
 import 'package:de_portfolio/services/firestore_service.dart';
 import 'package:de_portfolio/widgets/item_card.dart';
@@ -26,7 +27,7 @@ void main() {
     ]);
     addTearDown(c.dispose);
     List<String> sorted(SortOption by) {
-      c.read(sortOptionProvider.notifier).set(by);
+      c.read(inventoryFiltersProvider.notifier).sortBy(by);
       return c.read(filteredInventoryProvider).map((i) => i.name).toList();
     }
 

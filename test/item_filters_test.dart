@@ -6,6 +6,7 @@ import 'package:de_portfolio/models/cs2_item.dart';
 import 'package:de_portfolio/models/item_filters.dart';
 import 'package:de_portfolio/providers/cs2_database_provider.dart';
 import 'package:de_portfolio/providers/inventory_provider.dart';
+import 'package:de_portfolio/providers/list_filters.dart';
 import 'package:de_portfolio/screens/inventory/inventory_screen.dart';
 import 'package:de_portfolio/screens/search/search_screen.dart';
 import 'package:flutter/material.dart';
@@ -56,14 +57,14 @@ void main() {
     expect(rarities, ['Classified', 'Mil-Spec Grade', 'High Grade', 'Base Grade']);
 
     for (final type in types) {
-      c.read(weaponTypeFilterProvider.notifier).toggle(type);
+      c.read(inventoryFiltersProvider.notifier).toggleType(type);
       expect(c.read(filteredInventoryProvider), isNotEmpty, reason: type);
-      c.read(weaponTypeFilterProvider.notifier).clear();
+      c.read(inventoryFiltersProvider.notifier).clear();
     }
     for (final rarity in rarities) {
-      c.read(rarityFilterProvider.notifier).toggle(rarity);
+      c.read(inventoryFiltersProvider.notifier).toggleRarity(rarity);
       expect(c.read(filteredInventoryProvider), isNotEmpty, reason: rarity);
-      c.read(rarityFilterProvider.notifier).clear();
+      c.read(inventoryFiltersProvider.notifier).clear();
     }
   });
 

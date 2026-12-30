@@ -2,11 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../models/cs2_collections.dart';
 import '../../models/cs2_item.dart';
-import '../../models/item_filters.dart';
 import '../../models/storage_unit.dart';
 import '../../providers/inventory_provider.dart' show steamIdProvider;
+import '../../providers/list_filters.dart';
 import '../../providers/preferences_provider.dart';
 import '../../providers/price_provider.dart';
 import '../../providers/storage_provider.dart';
@@ -14,188 +13,8 @@ import '../../services/csfloat_service.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/money.dart';
 import '../../widgets/item_card.dart';
+import '../../widgets/list_filter_controls.dart';
 import '../../widgets/shown_items_summary.dart';
-import '../inventory/inventory_screen.dart' show SortOption, PriceRange;
-
-// ── Storage-specific filter providers ──
-
-final _storageSearchProvider = NotifierProvider<_StorageSearchNotifier, String>(
-  _StorageSearchNotifier.new,
-);
-
-class _StorageSearchNotifier extends Notifier<String> {
-  @override
-  String build() => '';
-  void set(String value) => state = value;
-}
-
-final _storageSortProvider = NotifierProvider<_StorageSortNotifier, SortOption>(
-  _StorageSortNotifier.new,
-);
-
-class _StorageSortNotifier extends Notifier<SortOption> {
-  static const _key = 'storageSort';
-
-  @override
-  SortOption build() => ref.watch(preferencesProvider)
-      .readEnum(_key, SortOption.values, or: SortOption.priceDesc);
-
-  void set(SortOption value) {
-    state = value;
-    ref.read(preferencesProvider).writeEnum(_key, value);
-  }
-}
-
-final _storageRarityProvider = NotifierProvider<_StorageRarityNotifier, Set<String>>(
-  _StorageRarityNotifier.new,
-);
-
-class _StorageRarityNotifier extends Notifier<Set<String>> {
-  @override
-  Set<String> build() => {};
-  void toggle(String value) {
-    if (state.contains(value)) {
-      state = {...state}..remove(value);
-    } else {
-      state = {...state, value};
-    }
-  }
-  void clear() => state = {};
-}
-
-final _storageWeaponTypeProvider = NotifierProvider<_StorageWeaponTypeNotifier, Set<String>>(
-  _StorageWeaponTypeNotifier.new,
-);
-
-class _StorageWeaponTypeNotifier extends Notifier<Set<String>> {
-  @override
-  Set<String> build() => {};
-  void toggle(String value) {
-    if (state.contains(value)) {
-      state = {...state}..remove(value);
-    } else {
-      state = {...state, value};
-    }
-  }
-  void clear() => state = {};
-}
-
-final _storagePriceRangeProvider =
-    NotifierProvider<_StoragePriceRangeNotifier, ({double min, double max})?>(
-  _StoragePriceRangeNotifier.new,
-);
-
-class _StoragePriceRangeNotifier extends Notifier<({double min, double max})?> {
-  @override
-  ({double min, double max})? build() => null;
-  void set(({double min, double max})? value) => state = value;
-}
-
-final _storageWearProvider = NotifierProvider<_StorageWearNotifier, Set<String>>(
-  _StorageWearNotifier.new,
-);
-
-class _StorageWearNotifier extends Notifier<Set<String>> {
-  @override
-  Set<String> build() => {};
-  void toggle(String value) {
-    if (state.contains(value)) {
-      state = {...state}..remove(value);
-    } else {
-      state = {...state, value};
-    }
-  }
-  void clear() => state = {};
-}
-
-final _storageCollectionProvider = NotifierProvider<_StorageCollectionNotifier, Set<String>>(
-  _StorageCollectionNotifier.new,
-);
-
-class _StorageCollectionNotifier extends Notifier<Set<String>> {
-  @override
-  Set<String> build() => {};
-  void toggle(String value) {
-    if (state.contains(value)) {
-      state = {...state}..remove(value);
-    } else {
-      state = {...state, value};
-    }
-  }
-  void clear() => state = {};
-}
-
-/// Applies search/sort/filter to a list of storage items.
-List<CS2Item> _applyFilters(
-  List<CS2Item> items, {
-  required String query,
-  required SortOption sort,
-  required Set<String> rarity,
-  required Set<String> weaponType,
-  required Set<String> wear,
-  required Set<String> collection,
-  required ({double min, double max})? priceRange,
-}) {
-  var filtered = items.where((item) {
-    if (query.isNotEmpty && !item.name.toLowerCase().contains(query)) {
-      return false;
-    }
-    if (rarity.isNotEmpty && !rarity.contains(item.rarity)) return false;
-    if (weaponType.isNotEmpty && !weaponType.contains(item.weaponType)) return false;
-    if (wear.isNotEmpty && !wear.contains(item.wear)) return false;
-    if (collection.isNotEmpty && !collection.contains(item.collection)) return false;
-    if (priceRange != null &&
-        (item.currentPrice < priceRange.min ||
-            item.currentPrice >= priceRange.max)) {
-      return false;
-    }
-    return true;
-  }).toList();
-
-  switch (sort) {
-    case SortOption.priceDesc:
-      filtered.sort((a, b) => b.currentPrice.compareTo(a.currentPrice));
-    case SortOption.priceAsc:
-      filtered.sort((a, b) => a.currentPrice.compareTo(b.currentPrice));
-    case SortOption.csfloatDesc:
-      filtered.sort((a, b) => (b.csfloatPrice ?? 0).compareTo(a.csfloatPrice ?? 0));
-    case SortOption.csfloatAsc:
-      filtered.sort((a, b) =>
-          (a.csfloatPrice ?? double.infinity).compareTo(b.csfloatPrice ?? double.infinity));
-    case SortOption.buffDesc:
-      filtered.sort((a, b) => (b.buffPrice ?? 0).compareTo(a.buffPrice ?? 0));
-    case SortOption.buffAsc:
-      filtered.sort((a, b) => (a.buffPrice ?? double.infinity).compareTo(b.buffPrice ?? double.infinity));
-    case SortOption.savingsDesc:
-      filtered.sort((a, b) {
-        final savA = (a.csfloatPrice != null && a.currentPrice > 0)
-            ? (a.currentPrice - a.csfloatPrice!) / a.currentPrice
-            : -1.0;
-        final savB = (b.csfloatPrice != null && b.currentPrice > 0)
-            ? (b.currentPrice - b.csfloatPrice!) / b.currentPrice
-            : -1.0;
-        return savB.compareTo(savA);
-      });
-    case SortOption.savingsRevDesc:
-      filtered.sort((a, b) {
-        final savA = (a.csfloatPrice != null && a.csfloatPrice! > 0)
-            ? (a.csfloatPrice! - a.currentPrice) / a.csfloatPrice!
-            : -1.0;
-        final savB = (b.csfloatPrice != null && b.csfloatPrice! > 0)
-            ? (b.csfloatPrice! - b.currentPrice) / b.csfloatPrice!
-            : -1.0;
-        return savB.compareTo(savA);
-      });
-    case SortOption.nameAsc:
-      filtered.sort((a, b) => a.name.compareTo(b.name));
-    case SortOption.quantityDesc:
-      filtered.sort((a, b) => b.quantity.compareTo(a.quantity));
-    case SortOption.changeDesc:
-      filtered.sort((a, b) => (b.priceChange24h ?? 0).compareTo(a.priceChange24h ?? 0));
-  }
-
-  return filtered;
-}
 
 class StorageScreen extends ConsumerStatefulWidget {
   const StorageScreen({super.key});
@@ -205,7 +24,6 @@ class StorageScreen extends ConsumerStatefulWidget {
 }
 
 class _StorageScreenState extends ConsumerState<StorageScreen> {
-  final _searchController = TextEditingController();
   // Toggles the slide-down connection panel under the link icon. Was
   // _showUrlInput when the panel held URL/key inputs; those have moved
   // to Settings, so this is now purely a status + Refresh toggle.
@@ -214,27 +32,6 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
   // can be open simultaneously. Used by the SliverPersistentHeader
   // implementation so each header can pin while its content scrolls.
   final Set<String> _expandedUnitIds = {};
-
-  @override
-  void initState() {
-    super.initState();
-    _searchController.text = ref.read(_storageSearchProvider);
-    _searchController.addListener(() => setState(() {}));
-  }
-
-  @override
-  void dispose() {
-    _searchController.dispose();
-    super.dispose();
-  }
-
-  bool _hasActiveFilters() {
-    return ref.read(_storageRarityProvider).isNotEmpty ||
-        ref.read(_storageWeaponTypeProvider).isNotEmpty ||
-        ref.read(_storageWearProvider).isNotEmpty ||
-        ref.read(_storageCollectionProvider).isNotEmpty ||
-        ref.read(_storagePriceRangeProvider) != null;
-  }
 
   void _toggleUnit(StorageUnit unit) {
     setState(() {
@@ -355,42 +152,16 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
     );
   }
 
-  void _showFilterSheet(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Theme.of(context).colorScheme.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-      ),
-      builder: (context) => const _StorageFilterSheet(),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final storage = ref.watch(storageProvider);
     final anyFetching = ref.watch(anyPriceFetchInProgressProvider); // disables storage fetch if Steam or CSFloat is busy
-    final currentSort = ref.watch(_storageSortProvider);
-    final currentRarity = ref.watch(_storageRarityProvider);
-    final currentWeaponType = ref.watch(_storageWeaponTypeProvider);
-    final currentWear = ref.watch(_storageWearProvider);
-    final currentCollection = ref.watch(_storageCollectionProvider);
-    final currentPriceRange = ref.watch(_storagePriceRangeProvider);
-    final query = ref.watch(_storageSearchProvider).toLowerCase();
+    final filters = ref.watch(storageFiltersProvider);
     final hideAmounts = ref.watch(hideAmountsProvider);
 
     final filteredItems = {
       for (final unit in storage.units)
-        unit.id: _applyFilters(
-          unit.items,
-          query: query,
-          sort: currentSort,
-          rarity: currentRarity,
-          weaponType: currentWeaponType,
-          wear: currentWear,
-          collection: currentCollection,
-          priceRange: currentPriceRange,
-        ),
+        unit.id: filters.apply(unit.items),
     };
 
     return Scaffold(
@@ -405,37 +176,11 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
             tooltip: 'Settings',
             onPressed: () => context.push('/settings'),
           ),
-          IconButton(
-            icon: Badge(
-              isLabelVisible: _hasActiveFilters(),
-              smallSize: 8,
-              child: const Icon(Icons.filter_list),
-            ),
-            onPressed: () => _showFilterSheet(context),
+          ListFilterButton(
+            filters: storageFiltersProvider,
+            sheet: (_) => const _StorageFilterSheet(),
           ),
-          PopupMenuButton<SortOption>(
-            icon: const Icon(Icons.sort),
-            onSelected: (option) {
-              ref.read(_storageSortProvider.notifier).set(option);
-            },
-            itemBuilder: (context) {
-              return SortOption.values.map((option) {
-                return PopupMenuItem(
-                  value: option,
-                  child: Row(
-                    children: [
-                      if (option == currentSort)
-                        const Icon(Icons.check, size: 18)
-                      else
-                        const SizedBox(width: 18),
-                      const SizedBox(width: 8),
-                      Text(option.label),
-                    ],
-                  ),
-                );
-              }).toList();
-            },
-          ),
+          ListSortButton(filters: storageFiltersProvider),
           // Connection icon doubles as the entry point for the
           // service URL / API key panel AND as a live status indicator
           // (colored dot in the corner). Replaces the always-on
@@ -503,36 +248,8 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
               },
             ),
 
-          // Search bar
           if (storage.units.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-              child: TextField(
-                controller: _searchController,
-                onChanged: (value) {
-                  ref.read(_storageSearchProvider.notifier).set(value);
-                },
-                decoration: InputDecoration(
-                  hintText: 'Search storage items...',
-                  prefixIcon: const Icon(Icons.search),
-                  suffixIcon: _searchController.text.isNotEmpty
-                      ? IconButton(
-                          icon: const Icon(Icons.clear, size: 20),
-                          onPressed: () {
-                            _searchController.clear();
-                            ref.read(_storageSearchProvider.notifier).set('');
-                          },
-                        )
-                      : null,
-                  filled: true,
-                  fillColor: Theme.of(context).colorScheme.surface,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide.none,
-                  ),
-                ),
-              ),
-            ),
+            ListSearchField(filters: storageFiltersProvider, hint: 'Search storage items...'),
 
           // All units together, open or not.
           if (storage.units.any((unit) => unit.items.isNotEmpty))
@@ -899,310 +616,10 @@ class _StorageFilterSheet extends ConsumerWidget {
   const _StorageFilterSheet();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final items = ref.watch(storageProvider).units.expand((unit) => unit.items);
-    final currentRarity = ref.watch(_storageRarityProvider);
-    final currentWeaponType = ref.watch(_storageWeaponTypeProvider);
-    final currentWear = ref.watch(_storageWearProvider);
-    final currentCollection = ref.watch(_storageCollectionProvider);
-    final currentPriceRange = ref.watch(_storagePriceRangeProvider);
-
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Center(
-            child: Container(
-              width: 40,
-              height: 4,
-              margin: const EdgeInsets.only(bottom: 16),
-              decoration: BoxDecoration(
-                color: Colors.grey[600],
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-          ),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text(
-                'Filters',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-              ),
-              TextButton(
-                onPressed: () {
-                  ref.read(_storageRarityProvider.notifier).clear();
-                  ref.read(_storageWeaponTypeProvider.notifier).clear();
-                  ref.read(_storageWearProvider.notifier).clear();
-                  ref.read(_storageCollectionProvider.notifier).clear();
-                  ref.read(_storagePriceRangeProvider.notifier).set(null);
-                },
-                child: const Text('Clear All'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-
-          Text('Rarity', style: TextStyle(color: Colors.grey[400], fontSize: 13, fontWeight: FontWeight.w500)),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            children: filterOptions(steamRarities, items.map((i) => i.rarity), currentRarity)
-                .map((r) => FilterChip(
-                      label: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Container(
-                            width: 10,
-                            height: 10,
-                            margin: const EdgeInsets.only(right: 6),
-                            decoration: BoxDecoration(
-                              color: CS2Colors.fromRarity(r),
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                          Text(r, style: const TextStyle(fontSize: 12)),
-                        ],
-                      ),
-                      selected: currentRarity.contains(r),
-                      onSelected: (_) => ref.read(_storageRarityProvider.notifier).toggle(r),
-                      visualDensity: VisualDensity.compact,
-                    ))
-                .toList(),
-          ),
-          const SizedBox(height: 12),
-
-          Text('Weapon Type', style: TextStyle(color: Colors.grey[400], fontSize: 13, fontWeight: FontWeight.w500)),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            children: filterOptions(steamItemTypes, items.map((i) => i.weaponType), currentWeaponType)
-                .map((t) => FilterChip(
-                      label: Text(t, style: const TextStyle(fontSize: 12)),
-                      selected: currentWeaponType.contains(t),
-                      onSelected: (_) => ref.read(_storageWeaponTypeProvider.notifier).toggle(t),
-                      visualDensity: VisualDensity.compact,
-                    ))
-                .toList(),
-          ),
-          const SizedBox(height: 12),
-
-          Text('Wear', style: TextStyle(color: Colors.grey[400], fontSize: 13, fontWeight: FontWeight.w500)),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            children: ['Factory New', 'Minimal Wear', 'Field-Tested', 'Well-Worn', 'Battle-Scarred']
-                .map((w) => FilterChip(
-                      label: Text(w, style: const TextStyle(fontSize: 12)),
-                      selected: currentWear.contains(w),
-                      onSelected: (_) => ref.read(_storageWearProvider.notifier).toggle(w),
-                      visualDensity: VisualDensity.compact,
-                    ))
-                .toList(),
-          ),
-          const SizedBox(height: 12),
-
-          Text('Collection', style: TextStyle(color: Colors.grey[400], fontSize: 13, fontWeight: FontWeight.w500)),
-          const SizedBox(height: 8),
-          InkWell(
-            onTap: () => _showStorageCollectionPicker(context, ref),
-            child: Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-              decoration: BoxDecoration(
-                color: Theme.of(context).scaffoldBackgroundColor,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Text(
-                currentCollection.isEmpty
-                    ? 'All Collections'
-                    : '${currentCollection.length} selected',
-                style: TextStyle(
-                  color: currentCollection.isEmpty ? Colors.grey[500] : Colors.white,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-
-          _FilterDropdown<PriceRange?>(
-            label: 'Price Range',
-            value: _currentPriceRangeEnum(currentPriceRange),
-            items: [
-              const DropdownMenuItem<PriceRange?>(
-                value: null,
-                child: Text('Any Price'),
-              ),
-              ...PriceRange.values.map(
-                (r) => DropdownMenuItem<PriceRange?>(
-                  value: r,
-                  child: Text(r.label),
-                ),
-              ),
-            ],
-            onChanged: (value) {
-              if (value == null) {
-                ref.read(_storagePriceRangeProvider.notifier).set(null);
-              } else {
-                ref.read(_storagePriceRangeProvider.notifier).set(
-                  (min: value.min, max: value.max),
-                );
-              }
-            },
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _showStorageCollectionPicker(BuildContext context, WidgetRef ref) {
-    showDialog(
-      context: context,
-      builder: (context) => const _StorageCollectionPickerDialog(),
-    );
-  }
-
-  PriceRange? _currentPriceRangeEnum(({double min, double max})? range) {
-    if (range == null) return null;
-    for (final r in PriceRange.values) {
-      if (r.min == range.min && r.max == range.max) return r;
-    }
-    return null;
-  }
-}
-
-class _StorageCollectionPickerDialog extends ConsumerStatefulWidget {
-  const _StorageCollectionPickerDialog();
-
-  @override
-  ConsumerState<_StorageCollectionPickerDialog> createState() =>
-      _StorageCollectionPickerDialogState();
-}
-
-class _StorageCollectionPickerDialogState
-    extends ConsumerState<_StorageCollectionPickerDialog> {
-  String _search = '';
-
-  @override
-  Widget build(BuildContext context) {
-    final selected = ref.watch(_storageCollectionProvider);
-    final filtered = allCs2Collections
-        .where((c) => c.toLowerCase().contains(_search.toLowerCase()))
-        .toList();
-
-    return Dialog(
-      backgroundColor: Theme.of(context).colorScheme.surface,
-      child: SizedBox(
-        width: double.maxFinite,
-        height: MediaQuery.of(context).size.height * 0.6,
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(12),
-              child: TextField(
-                decoration: InputDecoration(
-                  hintText: 'Search collections...',
-                  prefixIcon: const Icon(Icons.search, size: 20),
-                  isDense: true,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                onChanged: (v) => setState(() => _search = v),
-              ),
-            ),
-            Expanded(
-              child: ListView.builder(
-                itemCount: filtered.length,
-                itemBuilder: (context, i) {
-                  final name = filtered[i];
-                  return CheckboxListTile(
-                    title: Text(name, style: const TextStyle(fontSize: 14)),
-                    value: selected.contains(name),
-                    dense: true,
-                    onChanged: (_) {
-                      ref
-                          .read(_storageCollectionProvider.notifier)
-                          .toggle(name);
-                    },
-                  );
-                },
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(8),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  TextButton(
-                    onPressed: () =>
-                        ref.read(_storageCollectionProvider.notifier).clear(),
-                    child: const Text('Clear'),
-                  ),
-                  TextButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: const Text('Done'),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _FilterDropdown<T> extends StatelessWidget {
-  final String label;
-  final T value;
-  final List<DropdownMenuItem<T>> items;
-  final ValueChanged<T?> onChanged;
-
-  const _FilterDropdown({
-    required this.label,
-    required this.value,
-    required this.items,
-    required this.onChanged,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: TextStyle(
-            color: Colors.grey[400],
-            fontSize: 13,
-            fontWeight: FontWeight.w500,
-          ),
-        ),
-        const SizedBox(height: 4),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          decoration: BoxDecoration(
-            color: Theme.of(context).scaffoldBackgroundColor,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: DropdownButton<T>(
-            value: value,
-            items: items,
-            onChanged: onChanged,
-            isExpanded: true,
-            underline: const SizedBox.shrink(),
-            dropdownColor: Theme.of(context).colorScheme.surface,
-          ),
-        ),
-      ],
-    );
-  }
+  Widget build(BuildContext context, WidgetRef ref) => ListFilterSheet(
+        filters: storageFiltersProvider,
+        items: ref.watch(storageProvider).units.expand((unit) => unit.items),
+      );
 }
 
 class _ProgressBar extends StatelessWidget {
