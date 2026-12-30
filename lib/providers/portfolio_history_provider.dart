@@ -8,6 +8,13 @@ import 'server_prices_provider.dart';
 final portfolioHistoryServiceProvider =
     Provider<PortfolioHistoryService>((ref) => PortfolioHistoryService());
 
+/// The saved totals by day ("2026-12-22"), oldest first.
+final portfolioHistoryProvider = FutureProvider<Map<String, PortfolioTotal>>((ref) async {
+  final steamId = ref.watch(steamIdProvider);
+  if (steamId.isEmpty) return {};
+  return ref.watch(portfolioHistoryServiceProvider).load(steamId);
+}, retry: (_, _) => null);
+
 /// The current total, or null while it isn't worth saving: items or prices are
 /// still loading, or a price fetch is halfway through.
 final _settledTotalProvider = Provider<({String steamId, PortfolioTotal total})?>((ref) {
@@ -23,6 +30,7 @@ final _settledTotalProvider = Provider<({String steamId, PortfolioTotal total})?
       steam: ref.watch(portfolioValueProvider),
       csfloat: ref.watch(csfloatPortfolioValueProvider),
       buff: ref.watch(buffPortfolioValueProvider),
+      inventory: ref.watch(inventorySteamValueProvider),
       items: ref.watch(totalItemCountProvider),
     ),
   );
@@ -32,7 +40,9 @@ final _settledTotalProvider = Provider<({String steamId, PortfolioTotal total})?
 /// stays. The app's root widget keeps this running.
 final portfolioRecorderProvider = Provider<void>((ref) {
   final history = ref.watch(portfolioHistoryServiceProvider);
-  ref.listen(_settledTotalProvider, (_, settled) {
-    if (settled != null) history.record(settled.steamId, settled.total, at: DateTime.now());
+  ref.listen(_settledTotalProvider, (_, settled) async {
+    if (settled == null) return;
+    await history.record(settled.steamId, settled.total, at: DateTime.now());
+    if (ref.mounted) ref.invalidate(portfolioHistoryProvider); // the chart shows it too
   }, fireImmediately: true);
 });
