@@ -44,6 +44,15 @@ function tokenExpiryMs(token) {
   }
 }
 
+/** The SteamID64 a token belongs to, or null if it can't be decoded. */
+function tokenOwner(token) {
+  try {
+    return JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8')).sub ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * True once [token] is within the renewal window. An undecodable token
  * returns false: forcing a re-logon every day wouldn't help, and every
@@ -54,4 +63,4 @@ function shouldRenew(token, nowMs = Date.now()) {
   return expiry !== null && expiry - nowMs <= RENEW_WITHIN_MS;
 }
 
-module.exports = { readToken, writeToken, tokenExpiryMs, shouldRenew, RENEW_WITHIN_MS };
+module.exports = { readToken, writeToken, tokenExpiryMs, tokenOwner, shouldRenew, RENEW_WITHIN_MS };

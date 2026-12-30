@@ -4,6 +4,7 @@
 // Run with `npm run test:emulator` (needs Java for the emulator).
 
 const {test, describe, before, after, beforeEach} = require('node:test');
+const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const {
@@ -13,7 +14,7 @@ const {
 } = require('@firebase/rules-unit-testing');
 const {doc, getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc} = require('firebase/firestore');
 
-const OWNER = '76561198369694237'; // owns the seeded inventory and profile
+const OWNER = '76561198000000001'; // owns the seeded inventory and profile
 const OTHER = '76561198000000002';
 
 let env;
@@ -45,6 +46,16 @@ beforeEach(async () => {
     await setDoc(doc(db, 'steamLoginSessions/abc'), {returnTo: 'x'});
     await setDoc(doc(db, 'alerts/owner-alert'), {steamId: OWNER, threshold: 10});
   });
+});
+
+test('the value-chart backup adds up day by day, and is private', async () => {
+  const profile = doc(asUser(OWNER), `users/${OWNER}`);
+  await assertSucceeds(setDoc(profile, {dailyTotals: {'2026-12-22': {steam: 1}}}, {merge: true}));
+  await assertSucceeds(setDoc(profile, {dailyTotals: {'2026-12-23': {steam: 2}}}, {merge: true}));
+  const data = (await assertSucceeds(getDoc(profile))).data();
+  assert.deepEqual(data.dailyTotals, {'2026-12-22': {steam: 1}, '2026-12-23': {steam: 2}});
+  assert.equal(data.displayName, 'Owner'); // the rest of the profile stays
+  await assertFails(getDoc(doc(asUser(OTHER), `users/${OWNER}`)));
 });
 
 describe('inventories', () => {

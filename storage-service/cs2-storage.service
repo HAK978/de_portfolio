@@ -1,15 +1,44 @@
+# Installed by deploy.sh. The service has its own account, without sudo or a
+# shell, and can write only to /var/lib/cs2-storage: a bug in it, or in one of
+# its libraries, shouldn't give anyone the whole server.
 [Unit]
 Description=CS2 Storage Service
-After=network.target
+After=network-online.target
+Wants=network-online.target
 
 [Service]
-Type=simple
-User=harshavinashkute
-WorkingDirectory=/home/harshavinashkute/de_portfolio/storage-service
-EnvironmentFile=/home/harshavinashkute/de_portfolio/storage-service/.env
+User=cs2storage
+WorkingDirectory=/opt/cs2-storage
+EnvironmentFile=/etc/cs2-storage.env
 ExecStart=/usr/bin/node index.js
 Restart=always
 RestartSec=10
+
+StateDirectory=cs2-storage
+StateDirectoryMode=0700
+UMask=0077
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectProc=invisible
+ProtectClock=yes
+ProtectHostname=yes
+ProtectControlGroups=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
 
 [Install]
 WantedBy=multi-user.target

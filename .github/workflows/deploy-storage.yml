@@ -69,22 +69,5 @@ jobs:
             sudo -u "$SERVICE_USER" git -C "$REPO" rev-parse --short HEAD
             echo "::endgroup::"
 
-            echo "::group::Install prod dependencies"
-            sudo -u "$SERVICE_USER" bash -lc "cd $REPO/storage-service && npm ci --omit=dev"
-            echo "::endgroup::"
-
-            echo "::group::Restart cs2-storage service"
-            sudo systemctl restart cs2-storage
-            # Healthy = the API answers (401 without a key). The service only
-            # starts listening after its Steam login succeeds.
-            code=000
-            for i in $(seq 1 45); do
-              code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3456/status || true)
-              if [ "$code" = "401" ]; then echo "Healthy after ~$((i * 2))s"; break; fi
-              sleep 2
-            done
-            if [ "$code" != "401" ]; then
-              sudo journalctl -u cs2-storage -n 40 --no-pager
-              exit 1
-            fi
-            echo "::endgroup::"
+            # Installs it to /opt, restarts, and goes back if it isn't healthy.
+            sudo bash "$REPO/storage-service/deploy.sh"

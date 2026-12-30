@@ -7,8 +7,6 @@ const assert = require('node:assert/strict');
 const { createApp, safeKeyEqual } = require('../app');
 
 const API_KEY = 'a'.repeat(64);
-const VALID_INSPECT =
-  'steam://rungame/730/76561202255233023/+csgo_econ_action_preview S76561198000000001A123456789D987654321';
 
 function fakeSteam(overrides = {}) {
   const calls = { ensureConnected: 0, beginWork: 0, endWork: 0 };
@@ -18,7 +16,6 @@ function fakeSteam(overrides = {}) {
     ensureConnected: async () => { calls.ensureConnected++; },
     inventory: () => [],
     getCasketContents: async () => [],
-    inspectItem: async () => ({ itemid: '1', defindex: 7, paintindex: 282, paintwear: 0.2, paintseed: 1 }),
     beginWork: () => { calls.beginWork++; },
     endWork: () => { calls.endWork++; },
     ...overrides,
@@ -88,7 +85,7 @@ describe('API key auth', () => {
   });
 
   test('protects every route, not just /status', async () => {
-    for (const path of ['/caskets', '/storage/123', '/inventory/floats', `/inspect?url=${encodeURIComponent(VALID_INSPECT)}`]) {
+    for (const path of ['/caskets', '/storage/123']) {
       assert.equal((await get(path, { key: null })).status, 401, path);
     }
   });
@@ -99,47 +96,6 @@ describe('safeKeyEqual', () => {
     assert.equal(safeKeyEqual(undefined, API_KEY), false);
     assert.equal(safeKeyEqual(['a'], API_KEY), false);
     assert.equal(safeKeyEqual(API_KEY, API_KEY), true);
-  });
-});
-
-describe('/inspect', () => {
-  test('rejects malformed links before waking the Game Coordinator', async () => {
-    const steam = fakeSteam();
-    await serve({ steam });
-    for (const url of ['', 'https://evil.example', `${VALID_INSPECT}; rm -rf /`, VALID_INSPECT + '0'.repeat(200)]) {
-      const res = await get(`/inspect?url=${encodeURIComponent(url)}`);
-      assert.equal(res.status, 400, url);
-    }
-    assert.equal(steam.calls.ensureConnected, 0);
-  });
-
-  test('returns the item fields for a valid link', async () => {
-    await serve({ steam: fakeSteam() });
-    const res = await get(`/inspect?url=${encodeURIComponent(VALID_INSPECT)}`);
-    assert.equal(res.status, 200);
-    const body = await res.json();
-    assert.equal(body.floatValue, 0.2);
-    assert.deepEqual(body.stickers, []);
-    assert.equal(body.customName, null);
-  });
-
-  test('times out instead of hanging when the GC never answers', async () => {
-    await serve({
-      steam: fakeSteam({ inspectItem: () => new Promise(() => {}) }),
-      inspectTimeoutMs: 20,
-    });
-    const res = await get(`/inspect?url=${encodeURIComponent(VALID_INSPECT)}`);
-    assert.equal(res.status, 500);
-    assert.match((await res.json()).error, /timed out/);
-  });
-
-  test('reports 503 when Steam is unavailable', async () => {
-    await serve({
-      steam: fakeSteam({ ensureConnected: async () => { throw new Error('Real Steam client is playing CS2'); } }),
-    });
-    const res = await get(`/inspect?url=${encodeURIComponent(VALID_INSPECT)}`);
-    assert.equal(res.status, 503);
-    assert.match((await res.json()).error, /playing CS2/);
   });
 });
 
@@ -221,7 +177,7 @@ describe('/storage/:casketId', () => {
   });
 });
 
-describe('/caskets and /inventory/floats', () => {
+describe('/caskets', () => {
   const inventory = [
     { id: '1', def_index: 7, paint_wear: 0.2, paint_seed: 42, paint_index: 282 },
     { id: '2', def_index: 7, paint_wear: 0.05, paint_seed: 7, paint_index: 282 },
@@ -241,13 +197,5 @@ describe('/caskets and /inventory/floats', () => {
         { casketId: '4', name: 'Storage Unit', itemCount: 0, defIndex: 1201 },
       ],
     });
-  });
-
-  test('groups floats by market hash name and skips items without one', async () => {
-    await serve({ steam: fakeSteam({ inventory: () => inventory }) });
-    const body = await (await get('/inventory/floats')).json();
-    assert.equal(body.itemCount, 1);
-    assert.deepEqual(body.floats['def-7'].map((f) => f.floatValue), [0.2, 0.05]);
-    assert.deepEqual(body.floats['def-7'][0], { assetId: '1', floatValue: 0.2, paintSeed: 42, paintIndex: 282 });
   });
 });

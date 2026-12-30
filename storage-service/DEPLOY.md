@@ -15,7 +15,17 @@
 - 1GB network egress/month
 - Free tier continues after $300 trial ends
 
-## Environment Variables (`storage-service/.env`, mode 600)
+## Where things are
+| What | Where | Owner |
+|---|---|---|
+| Code | `/opt/cs2-storage` | root, read-only for the service |
+| Settings | `/etc/cs2-storage.env` | root, mode 600 |
+| Steam token, item catalog | `/var/lib/cs2-storage` | `cs2storage`, mode 700 |
+
+The service runs as `cs2storage`, which has no shell and no sudo, in a systemd
+sandbox (see `cs2-storage.service`). `deploy.sh` installs all of it.
+
+## Environment Variables (`/etc/cs2-storage.env`; `.env` values for local dev)
 - `API_KEY` — **required.** Shared secret the app sends as `X-Api-Key`.
   The service refuses to start without it. Generate one with
   `openssl rand -hex 32`.
@@ -44,7 +54,7 @@
   time).
 
 ## Steam Refresh Token
-- Stored in `storage-service/.refresh_token` (mode 600). Treat it like the
+- Stored in `/var/lib/cs2-storage/.refresh_token` (mode 600). Treat it like the
   account password: it can log in to Steam as the owner.
 - Tokens last ~200 days. Every logon asks Steam to renew it, and once a
   day the service checks the expiry. Within 30 days of expiry it logs off
@@ -56,23 +66,22 @@
   their own).
 
 ## When You Need to Touch the VM
-- **Token expired / revoked** (logs show `Login failed` on every restart):
+- **Signed out of Steam** (after a password change the log says `Revoked` or
+  `AccessDenied`). Sign in with a QR code, from a normal terminal on your PC:
   ```bash
-  sudo systemctl stop cs2-storage
-  cd ~/de_portfolio/storage-service && node index.js   # prompts for login + Steam Guard
-  # Ctrl+C once it says "Storage service running", then:
-  sudo systemctl start cs2-storage
+  ssh -t -i ~/.ssh/google_compute_engine harshavinashkute@34.44.97.110 "sudo cs2-storage-login"
   ```
-  Run it with the same `.env` values exported (`set -a; . ./.env; set +a`).
+  Scan it with the Steam app, choose "Steam client" if asked, and approve.
 - **Code update** — pushing `storage-service/**` to `main` runs the
-  "Deploy storage-service" GitHub Action (git pull, `npm ci`, restart).
-- **Rotate the API key** — update `API_KEY` in `.env`, restart the
+  "Deploy storage-service" GitHub Action (git pull, then `deploy.sh`, which
+  goes back to the old version if the new one doesn't come up).
+- **Rotate the API key** — update `API_KEY` in `/etc/cs2-storage.env`, restart the
   service, then paste the new key into the app (Settings → Storage).
 - **VM stopped** (e.g. billing lapsed) — see the recovery notes in the
   project docs; the VM does not auto-start.
 
 ## Local Dev
 - `ALLOW_NO_AUTH=1 node index.js` (or set `API_KEY` and enter the same key in the app)
-- First run prompts for a Steam login and writes `.refresh_token`
+- Sign in once with `node login.js`, which writes `.refresh_token`
 - App points to `http://localhost:3456` via `adb reverse tcp:3456 tcp:3456`
 - `npm test` runs everything offline (no Steam account needed)

@@ -260,9 +260,6 @@ function createSteamConnection({
     getCasketContents: (casketId) => new Promise((resolve, reject) => {
       csgo.getCasketContents(casketId, (err, items) => (err ? reject(err) : resolve(items)));
     }),
-    inspectItem: (link) => new Promise((resolve) => {
-      csgo.inspectItem(link, resolve);
-    }),
   };
 }
 

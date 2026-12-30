@@ -69,3 +69,9 @@ test('shouldRenew only inside the renewal window', () => {
   // Undecodable tokens don't trigger a daily re-logon loop.
   assert.equal(shouldRenew('garbage', now), false);
 });
+
+test('tokenOwner reads the account, and never throws', () => {
+  const token = `x.${Buffer.from(JSON.stringify({ sub: '76561198000000001' })).toString('base64url')}.y`;
+  assert.equal(require('../token').tokenOwner(token), '76561198000000001');
+  for (const junk of ['', 'a.b.c', 'x']) assert.equal(require('../token').tokenOwner(junk), null);
+});

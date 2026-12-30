@@ -7,12 +7,6 @@
 const crypto = require('crypto');
 const express = require('express');
 
-// Only genuine CS2 inspect links are accepted. /inspect feeds the Game
-// Coordinator through the VM's Steam session, so arbitrary input must
-// never reach it.
-const INSPECT_RE =
-  /^steam:\/\/rungame\/730\/\d+\/\+csgo_econ_action_preview\s+[SM]\d+A\d+D\d+$/;
-
 // Storage units (caskets) are identified by their 64-bit asset ID.
 const CASKET_ID_RE = /^\d{1,20}$/;
 
@@ -42,7 +36,7 @@ function withTimeout(promise, ms, message) {
  *   Required unless [allowNoAuth] is set (local development only).
  * @param {object} options.steam Steam/GC access (steamConnection.js):
  *   status(), ensureConnected({needInventory}), inventory(),
- *   getCasketContents(id), inspectItem(link), beginWork(), endWork().
+ *   getCasketContents(id), beginWork(), endWork().
  * @param {object} options.itemResolver Turns raw GC items into names and
  *   pictures (itemResolver.js).
  * @param {object} [options.metrics] prom-client metrics (metrics.js).
@@ -54,7 +48,6 @@ function createApp({
   itemResolver,
   metrics,
   casketTimeoutMs = 110_000,
-  inspectTimeoutMs = 12_000,
 }) {
   if (!apiKey && !allowNoAuth) {
     // Fail closed: a missing key in .env must not silently expose the
@@ -101,7 +94,7 @@ function createApp({
   }
 
   // GET /status — connection state (and which account the VM serves, so
-  // the app only applies GC floats to that account's inventory).
+  // the app only counts these units in that account's total).
   app.get('/status', (req, res) => {
     res.json(steam.status());
   });
@@ -181,73 +174,7 @@ function createApp({
     }
   });
 
-  // GET /inventory/floats — float values for every inventory item,
-  // straight from the GC's inventory data (no inspect requests needed).
-  app.get('/inventory/floats', async (req, res) => {
-    try {
-      await steam.ensureConnected({ needInventory: true });
-    } catch (err) {
-      return res.status(503).json({ error: err.message });
-    }
-
-    const floats = {};
-    for (const item of steam.inventory()) {
-      if (item.paint_wear === undefined || item.paint_wear <= 0) continue;
-      const name = itemResolver.marketHashName(item);
-      if (!name) continue;
-      (floats[name] ??= []).push({
-        assetId: item.id,
-        floatValue: item.paint_wear,
-        paintSeed: item.paint_seed ?? null,
-        paintIndex: item.paint_index || null,
-      });
-    }
-
-    res.json({ itemCount: Object.keys(floats).length, floats });
-  });
-
-  // GET /inspect?url=... — resolve an item's float from its inspect link.
-  app.get('/inspect', async (req, res) => {
-    // Validate before touching the GC, so junk requests don't put the
-    // account in-game.
-    const inspectLink = typeof req.query.url === 'string' ? req.query.url.trim() : '';
-    if (!inspectLink) {
-      return res.status(400).json({ error: 'Missing ?url= parameter with inspect link' });
-    }
-    if (inspectLink.length > 200 || !INSPECT_RE.test(inspectLink)) {
-      return res.status(400).json({ error: 'Invalid CS2 inspect link' });
-    }
-
-    try {
-      await steam.ensureConnected();
-    } catch (err) {
-      return res.status(503).json({ error: err.message });
-    }
-
-    try {
-      const item = await withTimeout(
-        steam.inspectItem(inspectLink),
-        inspectTimeoutMs,
-        `Inspect request timed out (${Math.round(inspectTimeoutMs / 1000)}s)`,
-      );
-      res.json({
-        assetId: item.itemid,
-        defIndex: item.defindex,
-        paintIndex: item.paintindex,
-        floatValue: item.paintwear,
-        paintSeed: item.paintseed,
-        rarity: item.rarity,
-        quality: item.quality,
-        stickers: item.stickers || [],
-        customName: item.customname || null,
-      });
-    } catch (err) {
-      console.error('[API] Inspect error:', err.message);
-      res.status(500).json({ error: err.message });
-    }
-  });
-
   return app;
 }
 
-module.exports = { createApp, safeKeyEqual, withTimeout, INSPECT_RE, CASKET_ID_RE };
+module.exports = { createApp, safeKeyEqual, withTimeout, CASKET_ID_RE };
