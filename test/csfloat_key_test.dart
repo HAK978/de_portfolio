@@ -14,12 +14,12 @@ import 'package:de_portfolio/providers/storage_provider.dart';
 import 'package:de_portfolio/screens/search/search_screen.dart';
 import 'package:de_portfolio/screens/storage/storage_screen.dart';
 import 'package:de_portfolio/services/csfloat_service.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:material_ui/material_ui.dart';
 
 const redline = 'AK-47 | Redline (Field-Tested)';
 const fever = 'Fever Case';

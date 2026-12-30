@@ -2,10 +2,10 @@
 // moversFilterProvider must change what topGainersProvider returns.
 // Proves whether the filter logic + provider wiring actually react.
 
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_test/flutter_test.dart';
 import 'package:de_portfolio/models/cs2_item.dart';
 import 'package:de_portfolio/providers/inventory_provider.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
 
 CS2Item mk({
   required String id,

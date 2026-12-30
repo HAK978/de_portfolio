@@ -5,8 +5,8 @@
 // Firestore sync depend on, so a regression here breaks persistence
 // silently (often only after an app update, when old caches are read).
 
-import 'package:flutter_test/flutter_test.dart';
 import 'package:de_portfolio/models/cs2_item.dart';
+import 'package:flutter_test/flutter_test.dart';
 
 /// Builds a CS2Item with sensible defaults so each test only states
 /// the fields it actually cares about.

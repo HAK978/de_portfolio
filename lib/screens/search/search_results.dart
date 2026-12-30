@@ -181,7 +181,7 @@ class _ResultList extends ConsumerWidget {
           child: ListView.builder(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             itemCount: filtered.length,
-            cacheExtent: 500,
+            scrollCacheExtent: const ScrollCacheExtent.pixels(500),
             itemBuilder: (context, i) => _SearchResultCard(
               item: filtered[i],
               onTap: () => onTap(filtered[i]),
@@ -274,7 +274,7 @@ class _RecentSection extends ConsumerWidget {
           child: ListView.builder(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             itemCount: recentItems.length,
-            cacheExtent: 500,
+            scrollCacheExtent: const ScrollCacheExtent.pixels(500),
             itemBuilder: (context, i) {
               final item = recentItems[i];
               return _SearchResultCard(

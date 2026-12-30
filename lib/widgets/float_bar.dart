@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// The five wears on the 0 to 1 float scale. Each one ends where the next
 /// begins.

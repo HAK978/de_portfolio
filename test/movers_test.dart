@@ -3,8 +3,8 @@
 // percent change (baseline = current / (1 + pct/100)), which is the
 // one non-obvious piece behind the %/$ ranking toggle.
 
-import 'package:flutter_test/flutter_test.dart';
 import 'package:de_portfolio/models/cs2_item.dart';
+import 'package:flutter_test/flutter_test.dart';
 
 CS2Item item({required double currentPrice, required double? change}) => CS2Item(
   id: 'x',

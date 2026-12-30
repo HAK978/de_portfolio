@@ -13,9 +13,9 @@ import 'package:de_portfolio/providers/price_provider.dart';
 import 'package:de_portfolio/providers/server_prices_provider.dart';
 import 'package:de_portfolio/providers/storage_provider.dart';
 import 'package:de_portfolio/services/firestore_service.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'fakes.dart';
 

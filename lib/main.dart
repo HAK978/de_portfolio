@@ -1,13 +1,12 @@
 import 'package:firebase_app_check/firebase_app_check.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import 'app.dart';
 import 'firebase_options.dart';
-import 'providers/keep_up_to_date.dart';
 import 'providers/portfolio_history_provider.dart';
 import 'providers/preferences_provider.dart';
 import 'providers/server_prices_provider.dart';
@@ -57,7 +56,6 @@ void main() async {
     // It stores the state of all providers. Think of it as the
     // "container" that holds your entire app state tree.
     ProviderScope(
-      observers: [KeepUpToDate()],
       overrides: [preferencesProvider.overrideWithValue(preferences)],
       child: const DePortfolioApp(),
     ),

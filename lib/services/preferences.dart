@@ -11,10 +11,9 @@ import '../utils/safe_file.dart';
 ///
 /// They're loaded before the first screen opens, so reading one never waits.
 class Preferences {
-  /// Without a [file] they last only until the app closes.
-  Preferences({Map<String, Object?> saved = const {}, File? file})
-      : _values = {...saved},
-        _file = file;
+  /// Without a [_file] they last only until the app closes.
+  Preferences({Map<String, Object?> saved = const {}, this._file})
+      : _values = {...saved};
 
   final Map<String, Object?> _values;
   final File? _file;

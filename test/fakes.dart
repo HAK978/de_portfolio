@@ -8,7 +8,6 @@ import 'package:de_portfolio/models/cs2_item.dart';
 import 'package:de_portfolio/models/storage_unit.dart';
 import 'package:de_portfolio/providers/auth_provider.dart';
 import 'package:de_portfolio/providers/inventory_provider.dart';
-import 'package:de_portfolio/providers/keep_up_to_date.dart';
 import 'package:de_portfolio/providers/preferences_provider.dart';
 import 'package:de_portfolio/providers/price_provider.dart';
 import 'package:de_portfolio/providers/storage_provider.dart';
@@ -18,11 +17,11 @@ import 'package:de_portfolio/services/preferences.dart';
 import 'package:de_portfolio/services/price_service.dart';
 import 'package:de_portfolio/services/steam_api_service.dart';
 import 'package:de_portfolio/services/storage_service.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 const owner = '76561198000000001';
 const redline = 'AK-47 | Redline (Field-Tested)';
@@ -281,7 +280,6 @@ class TestApp {
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
 
     await tester.pumpWidget(ProviderScope(
-      observers: [KeepUpToDate()],
       overrides: [
         authProvider.overrideWith(FakeAuth.new),
         firestoreServiceProvider.overrideWithValue(firestore),

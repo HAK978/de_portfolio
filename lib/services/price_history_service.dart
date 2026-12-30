@@ -65,8 +65,7 @@ class PriceHistoryService {
   /// Units of each currency per 1 USD, shared across instances.
   static Map<String, double>? _cachedRates;
 
-  PriceHistoryService({this.steamLoginCookie, http.Client? client})
-      : _client = client;
+  PriceHistoryService({this.steamLoginCookie, this._client});
 
   Future<http.Response> _get(Uri uri, {Map<String, String>? headers}) =>
       (_client?.get(uri, headers: headers) ?? http.get(uri, headers: headers))

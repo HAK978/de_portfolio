@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Shared loading/error scaffold for screens that depend on inventory data.
 class InventoryLoading extends StatelessWidget {

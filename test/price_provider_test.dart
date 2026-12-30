@@ -4,9 +4,9 @@
 // silently drop ones it does (gloves and gold stickers share the medals'
 // "Extraordinary" rarity).
 
-import 'package:flutter_test/flutter_test.dart';
 import 'package:de_portfolio/models/cs2_item.dart';
 import 'package:de_portfolio/providers/price_provider.dart';
+import 'package:flutter_test/flutter_test.dart';
 
 /// Same builder helper as cs2_item_test, duplicated to keep each test
 /// file self-contained and runnable in isolation.

@@ -26,8 +26,7 @@ class StorageService {
   final String baseUrl;
   final String? apiKey;
 
-  StorageService({required this.baseUrl, this.apiKey, http.Client? client})
-      : _client = client;
+  StorageService({required this.baseUrl, this.apiKey, this._client});
 
   final http.Client? _client;
 

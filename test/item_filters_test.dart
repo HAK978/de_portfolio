@@ -9,9 +9,9 @@ import 'package:de_portfolio/providers/inventory_provider.dart';
 import 'package:de_portfolio/providers/list_filters.dart';
 import 'package:de_portfolio/screens/inventory/inventory_screen.dart';
 import 'package:de_portfolio/screens/search/search_screen.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 CS2Item item(String name, String type, String rarity, {bool isStatTrak = false}) => CS2Item(
       id: name,

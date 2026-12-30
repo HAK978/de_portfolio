@@ -35,7 +35,7 @@ class InventoryFetchProgress {
 /// The API returns max ~75 items per request, so we paginate using
 /// the `last_assetid` cursor.
 class SteamApiService {
-  SteamApiService({http.Client? client}) : _client = client;
+  SteamApiService({this._client});
   final http.Client? _client;
   static const _baseUrl = 'https://steamcommunity.com/inventory';
   static const _imageBase =

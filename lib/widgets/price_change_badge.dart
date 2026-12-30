@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// A small badge showing a percentage change with color coding.
 /// Green for positive, red for negative, grey for zero.

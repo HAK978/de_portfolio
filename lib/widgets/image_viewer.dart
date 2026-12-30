@@ -1,5 +1,5 @@
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// An item's picture on the full screen. Pinch or double-tap to zoom; close it
 /// with a swipe down, the X or the back button.

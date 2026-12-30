@@ -16,7 +16,10 @@ class SecureSetting {
   const SecureSetting(
     this.key, {
     this.legacyFileName,
-    this.storage = const FlutterSecureStorage(),
+    this.storage = const FlutterSecureStorage(
+      // Keeps a copy while moving what older versions saved to the new format.
+      aOptions: AndroidOptions(migrateWithBackup: true),
+    ),
     this.documentsDirectory = getApplicationDocumentsDirectory,
   });
 

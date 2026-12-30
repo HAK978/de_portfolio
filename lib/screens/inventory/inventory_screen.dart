@@ -1,8 +1,8 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../models/cs2_item.dart';
 import '../../providers/inventory_provider.dart';
@@ -105,7 +105,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                       physics: const AlwaysScrollableScrollPhysics(),
                       padding: const EdgeInsets.symmetric(horizontal: 16),
                       itemCount: items.length,
-                      cacheExtent: 500,
+                      scrollCacheExtent: const ScrollCacheExtent.pixels(500),
                       addAutomaticKeepAlives: false,
                       itemBuilder: (context, index) {
                         final item = items[index];
