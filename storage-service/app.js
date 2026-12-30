@@ -198,7 +198,7 @@ function createApp({
       (floats[name] ??= []).push({
         assetId: item.id,
         floatValue: item.paint_wear,
-        paintSeed: item.paint_seed || null,
+        paintSeed: item.paint_seed ?? null,
         paintIndex: item.paint_index || null,
       });
     }

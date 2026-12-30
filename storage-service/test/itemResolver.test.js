@@ -127,3 +127,10 @@ test('marketHashName is null for unknown items, so their floats are skipped', ()
   assert.equal(resolver.marketHashName(redline(0.2)), 'AK-47 | Redline (Field-Tested)');
   assert.equal(resolver.marketHashName({ id: '6', def_index: 999999, paint_wear: 0.5 }), null);
 });
+
+test('passes on the pattern number, including 0', () => {
+  const skin = { id: '1', def_index: 7, paint_index: 282, paint_wear: 0.2 };
+  assert.equal(resolver.resolve({ ...skin, paint_seed: 323 }).paintSeed, 323);
+  assert.equal(resolver.resolve({ ...skin, paint_seed: 0 }).paintSeed, 0);
+  assert.equal(resolver.resolve(skin).paintSeed, null);
+});

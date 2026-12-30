@@ -108,6 +108,7 @@ void main() {
             'rarity': 'Covert',
             'isStatTrak': true,
             'paintWear': 0.01,
+            'paintSeed': 412,
           },
         ],
       });
@@ -119,22 +120,7 @@ void main() {
     expect(knife.weaponType, 'Knife'); // same names as the main inventory, so filters match
     expect(knife.skinName, 'Doppler');
     expect(knife.floatValue, 0.01);
+    expect(knife.copies.single.pattern, 412);
     expect(knife.isStatTrak, isTrue);
-  });
-
-  test('inventory floats are grouped by market hash name', () async {
-    final floats = await serviceReplying((_) => json({
-          'itemCount': 1,
-          'floats': {
-            'AK-47 | Redline (Field-Tested)': [
-              {'assetId': '1', 'floatValue': 0.2, 'paintSeed': 42, 'paintIndex': 282},
-              {'assetId': '2', 'floatValue': 0.31, 'paintSeed': null, 'paintIndex': null},
-            ],
-          },
-        })).getInventoryFloats();
-
-    final redlines = floats['AK-47 | Redline (Field-Tested)']!;
-    expect(redlines.map((f) => f.floatValue), [0.2, 0.31]);
-    expect(redlines.first.paintSeed, 42);
   });
 }

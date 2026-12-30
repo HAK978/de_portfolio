@@ -7,7 +7,7 @@ import '../models/cs2_item.dart';
 
 /// Client for the storage service (storage-service/ in this repo), which
 /// stays logged in to Steam on a small GCE VM and reads storage-unit
-/// contents and item floats from the CS2 Game Coordinator.
+/// contents from the CS2 Game Coordinator.
 ///
 /// It's served over HTTPS (Caddy) and every request carries the
 /// X-Api-Key header. The HTTP client is injectable for tests.
@@ -142,36 +142,11 @@ class StorageService {
       imageUrl: map['imageUrl'] as String? ?? '',
       marketHashName: map['marketHashName'] as String? ?? map['name'] as String? ?? '',
       collection: map['collection'] as String?,
-      floatValue: (map['paintWear'] as num?)?.toDouble(),
+      copies: [
+        if (map['paintWear'] case final num float)
+          ItemCopy(float.toDouble(), pattern: (map['paintSeed'] as num?)?.toInt()),
+      ],
     );
-  }
-
-  /// Fetch float values for inventory items from the GC.
-  /// Returns a map of marketHashName → list of float data.
-  Future<Map<String, List<FloatData>>> getInventoryFloats() async {
-    final response = await _get('/inventory/floats', const Duration(seconds: 30));
-
-    if (response.statusCode != 200) {
-      throw _errorFromResponse(response, 'Failed to fetch inventory floats');
-    }
-
-    final data = jsonDecode(response.body) as Map<String, dynamic>;
-    final floatsMap = data['floats'] as Map<String, dynamic>;
-
-    final result = <String, List<FloatData>>{};
-    for (final entry in floatsMap.entries) {
-      final items = (entry.value as List<dynamic>).map((e) {
-        final map = e as Map<String, dynamic>;
-        return FloatData(
-          assetId: map['assetId'] as String? ?? '',
-          floatValue: (map['floatValue'] as num).toDouble(),
-          paintSeed: map['paintSeed'] as int?,
-          paintIndex: map['paintIndex'] as int?,
-        );
-      }).toList();
-      result[entry.key] = items;
-    }
-    return result;
   }
 
   String _extractSkinName(String name) {
@@ -190,8 +165,7 @@ class StorageStatus {
   /// The server stays out of the way while its owner is in a game.
   final bool ownerInGame;
   final String displayName;
-  /// SteamID64 of the account the VM is logged in to (null on older
-  /// servers). Floats are only applied to that account's inventory.
+  /// SteamID64 of the account the VM is logged in to (null on older servers).
   final String? steamId;
   /// True when the VM responded with 401 (wrong/missing API key). Lets
   /// the UI show a distinct message instead of generic "unreachable".
@@ -219,20 +193,5 @@ class CasketInfo {
     required this.casketId,
     required this.name,
     required this.itemCount,
-  });
-}
-
-/// Float data for a single item instance from the GC.
-class FloatData {
-  final String assetId;
-  final double floatValue;
-  final int? paintSeed;
-  final int? paintIndex;
-
-  const FloatData({
-    required this.assetId,
-    required this.floatValue,
-    this.paintSeed,
-    this.paintIndex,
   });
 }

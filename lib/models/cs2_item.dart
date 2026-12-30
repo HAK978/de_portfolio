@@ -8,6 +8,23 @@ enum PricePeriod {
   final String label;
 }
 
+/// One copy of a skin. Copies of the same item differ in these two.
+class ItemCopy {
+  const ItemCopy(this.float, {this.pattern});
+
+  /// How worn it is, from 0 to 1.
+  final double float;
+
+  /// The pattern number (0 to 1000), also called paint seed. Null if saved
+  /// before 1.6.0.
+  final int? pattern;
+
+  Map<String, dynamic> toJson() => {'float': float, if (pattern != null) 'pattern': pattern};
+
+  factory ItemCopy.fromJson(Map<String, dynamic> json) =>
+      ItemCopy((json['float'] as num).toDouble(), pattern: (json['pattern'] as num?)?.toInt());
+}
+
 /// Represents a CS2 inventory item.
 ///
 /// In Phase 1 we use mock data; later phases will populate this
@@ -35,8 +52,7 @@ class CS2Item {
   final String imageUrl;
   final String marketHashName; // Steam market identifier
   final String? collection; // e.g. "The Bravo Collection" (from Steam tag "ItemSet")
-  final double? floatValue; // raw paint wear float (e.g. 0.06123456)
-  final List<double> individualFloats; // all float values when items are grouped
+  final List<ItemCopy> copies; // each copy of a skin, lowest float first (empty for other items)
   final bool? marketable; // what Steam says (null for storage items, and if saved before 1.4.0)
 
   const CS2Item({
@@ -61,8 +77,7 @@ class CS2Item {
     required this.imageUrl,
     required this.marketHashName,
     this.collection,
-    this.floatValue,
-    this.individualFloats = const [],
+    this.copies = const [],
     this.marketable,
   });
 
@@ -93,8 +108,7 @@ class CS2Item {
     String? imageUrl,
     String? marketHashName,
     String? collection,
-    double? floatValue,
-    List<double>? individualFloats,
+    List<ItemCopy>? copies,
     bool? marketable,
   }) {
     return CS2Item(
@@ -119,8 +133,7 @@ class CS2Item {
       imageUrl: imageUrl ?? this.imageUrl,
       marketHashName: marketHashName ?? this.marketHashName,
       collection: collection ?? this.collection,
-      floatValue: floatValue ?? this.floatValue,
-      individualFloats: individualFloats ?? this.individualFloats,
+      copies: copies ?? this.copies,
       marketable: marketable ?? this.marketable,
     );
   }
@@ -201,8 +214,7 @@ class CS2Item {
     'imageUrl': imageUrl,
     'marketHashName': marketHashName,
     'collection': collection,
-    'floatValue': floatValue,
-    'individualFloats': individualFloats.isNotEmpty ? individualFloats : null,
+    if (copies.isNotEmpty) 'copies': [for (final copy in copies) copy.toJson()],
     if (buffPrice != null) 'buffPrice': buffPrice,
     if (marketable != null) 'marketable': marketable,
   };
@@ -232,12 +244,21 @@ class CS2Item {
     imageUrl: json['imageUrl'] as String,
     marketHashName: json['marketHashName'] as String,
     collection: json['collection'] as String?,
-    floatValue: (json['floatValue'] as num?)?.toDouble(),
-    individualFloats: (json['individualFloats'] as List<dynamic>?)
-        ?.map((e) => (e as num).toDouble())
-        .toList() ?? const [],
+    copies: _copiesFromJson(json),
     marketable: json['marketable'] as bool?,
   );
+
+  static List<ItemCopy> _copiesFromJson(Map<String, dynamic> json) {
+    if (json['copies'] case final List<dynamic> copies) {
+      return [for (final copy in copies) ItemCopy.fromJson(copy as Map<String, dynamic>)];
+    }
+    // Saved before 1.6.0: only floats.
+    final floats = json['individualFloats'] as List<dynamic>? ?? [?json['floatValue']];
+    return [for (final float in floats) ItemCopy((float as num).toDouble())];
+  }
+
+  /// The float of the best copy, or null for items without one.
+  double? get floatValue => copies.firstOrNull?.float;
 
   /// Full display name including StatTrak/Souvenir prefix and wear.
   ///
@@ -256,3 +277,7 @@ class CS2Item {
     return wear != null ? '$base ($wear)' : base;
   }
 }
+
+/// [copies] with the lowest float first.
+List<ItemCopy> sortCopies(Iterable<ItemCopy> copies) =>
+    copies.toList()..sort((a, b) => a.float.compareTo(b.float));

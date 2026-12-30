@@ -121,7 +121,7 @@ void main() {
     testWidgets('marks every copy', (tester) async {
       await openPage(
         tester,
-        item(redline, price: 30).copyWith(floatValue: 0.16, individualFloats: [0.16, 0.25, 0.379]),
+        item(redline, price: 30).copyWith(copies: const [ItemCopy(0.16, pattern: 661), ItemCopy(0.25), ItemCopy(0.379, pattern: 0)]),
       );
       final marks = markers(tester);
       expect(marks, hasLength(3));
@@ -132,11 +132,20 @@ void main() {
       final bar = tester.getRect(find.byType(FloatBar));
       final label = tester.getCenter(find.text('FT')).dx;
       expect((label - bar.left) / bar.width, closeTo((0.15 + 0.38) / 2, 0.01));
+      // The list below names them, pattern numbers included.
+      await tester.scrollUntilVisible(find.text('0.379000'), 100, scrollable: find.byType(Scrollable).first);
+      expect(find.text('Your copies (3)'), findsOneWidget);
+      expect(find.text('0.379000'), findsOneWidget);
+      expect(find.text('661'), findsOneWidget);
+      expect(find.text('0'), findsOneWidget);
     });
 
     testWidgets('works for one copy', (tester) async {
-      await openPage(tester, item(redline, price: 30).copyWith(floatValue: 0.2));
+      await openPage(tester, item(redline, price: 30).copyWith(copies: const [ItemCopy(0.2, pattern: 323)]));
       expect(markers(tester).single, closeTo(0.2, 1e-6));
+      expect(find.text('Pattern'), findsOneWidget);
+      expect(find.text('323'), findsOneWidget);
+      expect(find.textContaining('Your copies'), findsNothing);
     });
 
     testWidgets('is left out for items without a float', (tester) async {

@@ -758,30 +758,21 @@ class StorageNotifier extends Notifier<StorageState> {
     }).toList();
   }
 
-  /// Groups items by marketHashName, summing quantities and collecting floats.
+  /// Combines the same items into one entry, keeping every copy's float and
+  /// pattern.
   List<CS2Item> _groupItems(List<CS2Item> items) {
     final map = <String, CS2Item>{};
-    final floats = <String, List<double>>{};
     for (final item in items) {
-      final key = item.marketHashName;
-      if (item.floatValue != null) {
-        (floats[key] ??= []).add(item.floatValue!);
-      }
-      final existing = map[key];
-      if (existing != null) {
-        map[key] = existing.copyWith(
-          quantity: existing.quantity + 1,
-        );
-      } else {
-        map[key] = item;
-      }
+      final existing = map[item.marketHashName];
+      map[item.marketHashName] = existing == null
+          ? item
+          : existing.copyWith(
+              quantity: existing.quantity + 1,
+              copies: [...existing.copies, ...item.copies],
+            );
     }
-    // Attach sorted individual floats to each grouped item
-    return map.entries.map((e) {
-      final sortedFloats = floats[e.key] ?? [];
-      sortedFloats.sort();
-      return e.value.copyWith(individualFloats: sortedFloats);
-    }).toList()
-      ..sort((a, b) => b.quantity.compareTo(a.quantity));
+    return [
+      for (final item in map.values) item.copyWith(copies: sortCopies(item.copies)),
+    ]..sort((a, b) => b.quantity.compareTo(a.quantity));
   }
 }

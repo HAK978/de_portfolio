@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 CS2Item item(String id, {int quantity = 1, double? wear}) => CS2Item(
   id: id, name: id, weaponType: 'Rifle', skinName: '', wear: null,
   rarity: 'Classified', rarityColor: '#ffffff', currentPrice: 10,
-  quantity: quantity, floatValue: wear, imageUrl: '', marketHashName: id,
+  quantity: quantity, copies: [if (wear != null) ItemCopy(wear)], imageUrl: '', marketHashName: id,
 );
 
 class MemoryStore implements InventorySyncStore {

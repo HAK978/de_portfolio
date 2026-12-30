@@ -231,11 +231,9 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
                   if (item.wear != null) _DetailRow(label: 'Wear', value: item.wear!),
                   if (item.floatValue != null) ...[
                     _DetailRow(label: 'Float', value: item.floatValue!.toStringAsFixed(6)),
-                    FloatBar(
-                      floats: item.individualFloats.isEmpty
-                          ? [item.floatValue!]
-                          : item.individualFloats,
-                    ),
+                    FloatBar(floats: [for (final copy in item.copies) copy.float]),
+                    if (item.copies case [ItemCopy(:final pattern?)])
+                      _DetailRow(label: 'Pattern', value: '$pattern'),
                   ],
                   if (item.collection != null && item.collection!.isNotEmpty)
                     _DetailRow(label: 'Collection', value: item.collection!),
@@ -257,30 +255,9 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
               ),
             ),
           ),
-          // Individual floats for grouped items (inventory/storage only)
-          if (!isSearchItem && item.individualFloats.length > 1) ...[
+          if (item.copies.length > 1) ...[
             const SizedBox(height: 12),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Individual Floats (${item.individualFloats.length})',
-                      style: TextStyle(color: Colors.grey[400], fontSize: 14),
-                    ),
-                    const SizedBox(height: 8),
-                    ...item.individualFloats.asMap().entries.map((e) =>
-                      _DetailRow(
-                        label: 'Copy ${e.key + 1}',
-                        value: e.value.toStringAsFixed(6),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+            _CopiesCard(copies: item.copies),
           ],
           const SizedBox(height: 12),
 
@@ -600,6 +577,50 @@ class _PriceChangeColumn extends StatelessWidget {
         else
           PriceChangeBadge(percentage: pct),
       ],
+    );
+  }
+}
+
+/// Every copy you own, lowest float first.
+class _CopiesCard extends StatelessWidget {
+  const _CopiesCard({required this.copies});
+
+  final List<ItemCopy> copies;
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = TextStyle(color: Colors.grey[400], fontSize: 13);
+    const strong = TextStyle(fontWeight: FontWeight.w500);
+
+    Widget row(Widget number, Widget float, Widget pattern) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 5),
+          child: Row(
+            children: [
+              SizedBox(width: 40, child: number),
+              Expanded(child: float),
+              pattern,
+            ],
+          ),
+        );
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Your copies (${copies.length})', style: TextStyle(color: Colors.grey[400], fontSize: 14)),
+            const SizedBox(height: 6),
+            row(const SizedBox.shrink(), Text('Float', style: muted), Text('Pattern', style: muted)),
+            for (final (i, copy) in copies.indexed)
+              row(
+                Text('${i + 1}', style: muted),
+                Text(copy.float.toStringAsFixed(6), style: strong),
+                Text(copy.pattern?.toString() ?? '—', style: strong),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }

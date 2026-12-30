@@ -26,8 +26,7 @@ CS2Item makeItem({
   String imageUrl = 'https://example.com/ak.png',
   String marketHashName = 'AK-47 | Redline (Field-Tested)',
   String? collection,
-  double? floatValue,
-  List<double> individualFloats = const [],
+  List<ItemCopy> copies = const [],
 }) => CS2Item(
   id: id,
   name: name,
@@ -44,8 +43,7 @@ CS2Item makeItem({
   imageUrl: imageUrl,
   marketHashName: marketHashName,
   collection: collection,
-  floatValue: floatValue,
-  individualFloats: individualFloats,
+  copies: copies,
 );
 
 /// The minimal JSON an item needs — what the oldest caches contain.
@@ -75,7 +73,7 @@ void main() {
       expect(item.location, 'inventory');
       expect(item.csfloatPrice, isNull);
       expect(item.priceChange24h, isNull); // unknown, not "0% change"
-      expect(item.individualFloats, isEmpty);
+      expect(item.copies, isEmpty);
       expect(item.marketable, isNull); // unknown, not "can't be sold"
     });
 
@@ -91,27 +89,33 @@ void main() {
       final item = CS2Item.fromJson({
         ...minimalJson(),
         'csfloatPrice': 11.20,
-        'floatValue': 0.18,
-        'individualFloats': [0.18, 0.2],
+        'copies': [{'float': 0.18, 'pattern': 0}, {'float': 0.2}],
         'collection': 'The Phoenix Collection',
         'priceChange24h': -2.5,
       });
 
       expect(item.csfloatPrice, 11.20);
       expect(item.floatValue, 0.18);
-      expect(item.individualFloats, [0.18, 0.2]);
+      expect([for (final c in item.copies) (c.float, c.pattern)], [(0.18, 0), (0.2, null)]);
       expect(item.collection, 'The Phoenix Collection');
       expect(item.priceChange24h, -2.5);
     });
+  });
+
+  test('floats saved before 1.6.0 are kept, for stacks and single copies', () {
+    List<double> floats(Map<String, dynamic> saved) =>
+        [for (final c in CS2Item.fromJson({...minimalJson(), ...saved}).copies) c.float];
+    expect(floats({'floatValue': 0.1, 'individualFloats': [0.1, 0.2]}), [0.1, 0.2]);
+    expect(floats({'floatValue': 0.1, 'individualFloats': null}), [0.1]);
+    expect(floats({'floatValue': null, 'individualFloats': null}), isEmpty);
   });
 
   test('toJson + fromJson round-trips every field', () {
     final original = makeItem(
       isStatTrak: true,
       csfloatPrice: 11.20,
-      floatValue: 0.07,
       collection: 'The Bravo Collection',
-      individualFloats: [0.06, 0.08, 0.09],
+      copies: const [ItemCopy(0.06, pattern: 323), ItemCopy(0.08)],
       quantity: 3,
     ).copyWith(priceChange24h: 1.5, priceChange7d: -3.0, priceChange30d: 12.0, location: 'Storage Unit 1', marketable: false, buffPrice: 10.5);
 

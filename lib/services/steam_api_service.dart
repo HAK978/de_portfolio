@@ -68,6 +68,7 @@ class SteamApiService {
     _cancelRequested = false;
     final allAssets = <Map<String, dynamic>>[];
     final allDescriptions = <String, Map<String, dynamic>>{};
+    final allCopies = <String, ItemCopy>{};
 
     String? cursor;
     bool hasMore = true;
@@ -130,6 +131,12 @@ class SteamApiService {
         allDescriptions[key] = d;
       }
 
+      // Floats and pattern numbers, keyed by asset.
+      for (final entry in data['asset_properties'] as List<dynamic>? ?? []) {
+        final copy = _parseCopy(entry['asset_properties']);
+        if (copy != null) allCopies['${entry['assetid']}'] = copy;
+      }
+
       // Check for more pages
       hasMore = data['more_items'] == 1;
       pagesFetched++;
@@ -162,7 +169,7 @@ class SteamApiService {
       }
     }
 
-    final items = _buildItems(allAssets, allDescriptions);
+    final items = _buildItems(allAssets, allDescriptions, allCopies);
 
     // Only persist to disk if the fetch completed naturally. A cancelled
     // fetch would overwrite a full cached inventory with a partial one.
@@ -177,10 +184,12 @@ class SteamApiService {
   List<CS2Item> _buildItems(
     List<Map<String, dynamic>> assets,
     Map<String, Map<String, dynamic>> descriptions,
+    Map<String, ItemCopy> copies,
   ) {
     // Count how many of each item we have (by market_hash_name)
     final quantityMap = <String, int>{};
     final descriptionForHash = <String, Map<String, dynamic>>{};
+    final copiesForHash = <String, List<ItemCopy>>{};
 
     for (final asset in assets) {
       final key = '${asset['classid']}_${asset['instanceid']}';
@@ -193,6 +202,7 @@ class SteamApiService {
       final amount = int.tryParse(asset['amount']?.toString() ?? '1') ?? 1;
       quantityMap[hashName] = (quantityMap[hashName] ?? 0) + amount;
       descriptionForHash[hashName] = desc;
+      if (copies['${asset['assetid']}'] case final copy?) (copiesForHash[hashName] ??= []).add(copy);
     }
 
     // Build CS2Item for each unique item
@@ -208,10 +218,26 @@ class SteamApiService {
         id: base64UrlEncode(utf8.encode(hashName)).replaceAll('=', ''),
         desc: desc,
         quantity: quantity,
-      ));
+      ).copyWith(copies: sortCopies(copiesForHash[hashName] ?? const [])));
     }
 
     return items;
+  }
+
+  /// Reads one asset's float and pattern number, or null if it has no float.
+  /// Steam sends the numbers as text.
+  ItemCopy? _parseCopy(Object? properties) {
+    double? float;
+    int? pattern;
+    for (final property in properties as List<dynamic>? ?? []) {
+      switch (property['propertyid']) {
+        case 1:
+          pattern = int.tryParse('${property['int_value']}');
+        case 2:
+          float = double.tryParse('${property['float_value']}');
+      }
+    }
+    return float == null ? null : ItemCopy(float, pattern: pattern);
   }
 
   /// Parses a Steam description object into a CS2Item.

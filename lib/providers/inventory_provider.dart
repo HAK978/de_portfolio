@@ -10,7 +10,6 @@ import '../models/cs2_item.dart';
 import '../models/item_filters.dart';
 import '../models/storage_unit.dart';
 import '../services/steam_api_service.dart';
-import '../services/storage_service.dart' show FloatData;
 import 'auth_provider.dart'; // for firestoreServiceProvider
 import 'preferences_provider.dart';
 import 'server_prices_provider.dart';
@@ -219,8 +218,6 @@ class InventoryNotifier extends AsyncNotifier<List<CS2Item>> {
       ]);
       await service.saveInventoryCache(steamId, items);
       _syncToFirestore(steamId, items, removeMissing: true);
-      // Auto-fetch floats from GC in the background after inventory loads
-      Future.microtask(() => fetchInventoryFloats());
       return items;
     } catch (e, stack) {
       debugPrint('Error fetching inventory: $e\n$stack');
@@ -349,36 +346,6 @@ class InventoryNotifier extends AsyncNotifier<List<CS2Item>> {
     }
   }
 
-  /// Fetches float values from the storage VM and merges them into the
-  /// loaded inventory, then persists to cache.
-  ///
-  /// The VM reads floats from the inventory of the Steam account it's
-  /// logged in to, so they're only applied when that's the account being
-  /// viewed; otherwise any items sharing a name would get its floats.
-  Future<void> fetchInventoryFloats() async {
-    final steamId = ref.read(steamIdProvider);
-    if (steamId.isEmpty || (state.asData?.value.isEmpty ?? true)) return;
-
-    try {
-      final service = await storageServiceWithKey(ref);
-      final status = await service.getStatus();
-      if (status.steamId != steamId) return;
-      final floatsMap = await service.getInventoryFloats();
-
-      // Merge into the state as it is now (prices may have changed during
-      // the awaits) and drop the result if the user switched accounts.
-      if (!ref.mounted || ref.read(steamIdProvider) != steamId) return;
-      final current = state.asData?.value;
-      if (current == null) return;
-
-      final updatedItems = applyGcFloats(current, floatsMap);
-      state = AsyncValue.data(updatedItems);
-      _updateCache(updatedItems);
-    } catch (e) {
-      debugPrint('Failed to fetch inventory floats: $e');
-    }
-  }
-
   /// Fetches the inventory from Steam again. Your items stay on screen
   /// meanwhile, and stay if it fails. Returns what went wrong, or null.
   Future<String?> refresh() async {
@@ -410,21 +377,6 @@ class InventoryNotifier extends AsyncNotifier<List<CS2Item>> {
   };
 }
 
-/// Merges Game Coordinator floats (keyed by market hash name) into
-/// [items]. A stack of identical items gets every copy's float, sorted,
-/// and shows the best (lowest) one as its [CS2Item.floatValue].
-List<CS2Item> applyGcFloats(
-  List<CS2Item> items,
-  Map<String, List<FloatData>> floatsByName,
-) {
-  return items.map((item) {
-    final floats = floatsByName[item.marketHashName];
-    if (floats == null || floats.isEmpty) return item;
-    final sorted = floats.map((f) => f.floatValue).toList()..sort();
-    return item.copyWith(floatValue: sorted.first, individualFloats: sorted);
-  }).toList();
-}
-
 /// Provides only items in the main inventory (not in storage units).
 final mainInventoryProvider = Provider<List<CS2Item>>((ref) {
   final itemsAsync = ref.watch(inventoryProvider);
@@ -454,7 +406,7 @@ final ownedItemsProvider = Provider<List<CS2Item>>((ref) =>
     mergeItems([...ref.watch(mainInventoryProvider), ...ref.watch(_storageItemsProvider)]));
 
 /// [items] with the same item in different places combined into one entry:
-/// quantities add up, every copy keeps its float, and the newest prices win.
+/// quantities add up, every copy keeps its float and pattern, and the newest prices win.
 List<CS2Item> mergeItems(List<CS2Item> items) {
   final merged = <String, CS2Item>{};
   for (final item in items) {
@@ -467,12 +419,10 @@ List<CS2Item> mergeItems(List<CS2Item> items) {
 CS2Item _merge(CS2Item a, CS2Item b) {
   final aTime = a.pricedAt, bTime = b.pricedAt;
   final bIsNewer = bTime != null && (aTime == null || bTime.isAfter(aTime));
-  final floats = [...a.individualFloats, ...b.individualFloats]..sort();
   return a.withPricesOf(a.currentPrice == 0 || bIsNewer ? b : a).copyWith(
     quantity: a.quantity + b.quantity,
     location: a.location == b.location ? null : 'inventory and storage',
-    floatValue: floats.firstOrNull ?? a.floatValue ?? b.floatValue,
-    individualFloats: floats,
+    copies: sortCopies([...a.copies, ...b.copies]),
   );
 }
 

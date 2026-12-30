@@ -44,6 +44,34 @@ void main() {
         {'Fever Case': true, '2026 Service Medal': false, 'Unknown': null});
   });
 
+  test('reads the float and pattern of every copy, across pages', () async {
+    Map<String, dynamic> asset(String id, String name) => {'assetid': id, 'classid': name, 'instanceid': '0', 'amount': '1'};
+    // As Steam sends them: numbers as text, and a certificate we don't need.
+    Map<String, dynamic> properties(String id, {String? pattern, String? float}) => {
+      'assetid': id,
+      'asset_properties': [
+        if (pattern != null) {'propertyid': 1, 'int_value': pattern, 'name': 'Pattern Template'},
+        if (float != null) {'propertyid': 2, 'float_value': float, 'name': 'Wear Rating'},
+        {'propertyid': 6, 'string_value': '5545', 'name': 'Item Certificate'},
+      ],
+    };
+    final first = page(['AK', 'Case'])
+      ..['assets'] = [asset('1', 'AK'), asset('2', 'Case')]
+      ..['asset_properties'] = [properties('1', pattern: '323', float: '0.263787657022476196'), properties('2')]
+      ..['more_items'] = 1
+      ..['last_assetid'] = '2';
+    final second = page(['AK'])
+      ..['assets'] = [asset('3', 'AK')]
+      ..['asset_properties'] = [properties('3', pattern: '0', float: '0.1')];
+    final service = TestSteamService(MockClient((request) async => http.Response(
+        jsonEncode(request.url.queryParameters.containsKey('start_assetid') ? second : first), 200)));
+
+    final items = {for (final i in await service.fetchInventory('account')) i.name: i};
+    expect(items['AK']!.quantity, 2);
+    expect([for (final c in items['AK']!.copies) (c.float, c.pattern)], [(0.1, 0), (0.263787657022476196, 323)]);
+    expect(items['Case']!.copies, isEmpty);
+  });
+
   test('missing item descriptions fail without caching a partial inventory', () async {
     final data = page(['a'])..['descriptions'] = [];
     final service = TestSteamService(MockClient((_) async => http.Response(jsonEncode(data), 200)));

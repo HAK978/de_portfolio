@@ -117,6 +117,7 @@ class ItemResolver {
       imageUrl: entry?.image ?? '',
       collection: entry?.collection ?? null,
       paintWear: raw.paint_wear || null,
+      paintSeed: raw.paint_seed ?? null, // 0 is a real pattern
       defIndex: raw.def_index,
       paintIndex: raw.paint_index || null,
       tradableAfter: raw.tradable_after || null,

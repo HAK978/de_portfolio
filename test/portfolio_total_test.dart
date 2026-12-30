@@ -56,11 +56,11 @@ void main() {
   group('an item kept in several places', () {
     test('is one entry with every copy', () {
       final owned = holding(
-        [item(fever, price: 1, quantity: 3).copyWith(floatValue: 0.3, individualFloats: [0.3])],
+        [item(fever, price: 1, quantity: 3).copyWith(copies: const [ItemCopy(0.3, pattern: 3)])],
         [
           unit('A', [item(fever, price: 1, quantity: 100, location: 'storage')]),
           unit('B', [
-            item(fever, price: 1, quantity: 20, location: 'storage').copyWith(individualFloats: [0.5, 0.1]),
+            item(fever, price: 1, quantity: 20, location: 'storage').copyWith(copies: const [ItemCopy(0.1, pattern: 1), ItemCopy(0.5)]),
             item(redline, price: 30, location: 'storage'),
           ]),
         ],
@@ -69,7 +69,7 @@ void main() {
       expect(owned.map((i) => i.marketHashName), [fever, redline]);
       expect(owned.first.quantity, 123);
       expect(owned.first.location, 'inventory and storage');
-      expect(owned.first.individualFloats, [0.1, 0.3, 0.5]);
+      expect([for (final c in owned.first.copies) (c.float, c.pattern)], [(0.1, 1), (0.3, 3), (0.5, null)]);
       expect(owned.first.floatValue, 0.1);
       expect(owned.last.location, 'storage');
     });

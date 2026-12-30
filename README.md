@@ -8,7 +8,7 @@ Track what your Counter-Strike 2 inventory is worth. See every item's Steam Mark
 
 - **Portfolio value**: your inventory's total worth at a glance and how it moved in the last 24 hours, with Steam Market, CSFloat and Buff163 totals side by side. Hold it to hide the amounts
 - **Price changes**: 24-hour, 7-day and 30-day moves, plus a Top Movers list for each, storage units included
-- **Item pages**: price history charts, average prices, a full-screen picture, a float bar, and links to Steam, CSFloat and Buff163
+- **Item pages**: price history charts, average prices, a full-screen picture, the float and pattern number of each copy, and links to Steam, CSFloat and Buff163
 - **Inventory**: search, sort and filter by rarity, wear, type and collection, and see what the results are worth
 - **Storage units**: see what's inside each one and what it's worth
 - **Search**: look up any CS2 item, check its prices, and compare items side by side
@@ -34,5 +34,5 @@ Open **Settings → About & updates → Check for updates**. The app downloads t
 ## Good to know
 
 - Android only.
-- Storage unit contents and float values currently work only for the developer's own account.
+- Storage unit contents currently work only for the developer's own account.
 - Not affiliated with or endorsed by Valve. Counter-Strike and Steam are trademarks of Valve Corporation.
