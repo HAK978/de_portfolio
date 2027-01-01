@@ -1,10 +1,10 @@
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import '../../models/steam_login_session.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/price_history_provider.dart';
 import '../../services/sign_in_errors.dart';
 
 /// Returned only after Steam verification and Firebase sign-in both succeed.
@@ -26,7 +26,6 @@ class _SteamLoginScreenState extends ConsumerState<SteamLoginScreen> {
   bool _loading = true;
   bool _verifying = false;
   String? _error;
-  static const _cookieChannel = MethodChannel('com.deportfolio/cookies');
 
   @override
   void initState() {
@@ -103,20 +102,9 @@ class _SteamLoginScreenState extends ConsumerState<SteamLoginScreen> {
       final steamId = await ref.read(authProvider.notifier).signInWithSteamAssertion(
         session.sessionId, assertion,
       );
-      String? cookie;
-      // Optional Android cookie enables Steam price-history requests. Identity
-      // never comes from this cookie, the DOM, or a public profile URL.
-      try {
-        final cookies = await _cookieChannel.invokeMethod<String>(
-          'getCookies', {'url': 'https://steamcommunity.com'},
-        );
-        final value = RegExp(r'steamLoginSecure=([^;]+)').firstMatch(cookies ?? '')?.group(1);
-        if (value != null && Uri.decodeComponent(value).startsWith('$steamId||')) {
-          cookie = value;
-        }
-      } catch (_) {
-        // Native cookie extraction is currently Android-only.
-      }
+      // Only used for Steam's price history. Who they are never comes from this
+      // cookie, the page, or a public profile URL.
+      final cookie = await ref.read(steamWebLoginProvider).read(steamId);
       if (mounted) {
         Navigator.of(context).pop(SteamLoginResult(steamId: steamId, steamLoginCookie: cookie));
       }

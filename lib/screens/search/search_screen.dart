@@ -14,6 +14,7 @@ import '../../services/case_pool.dart';
 import '../../services/csfloat_service.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/errors.dart';
+import '../../widgets/item_thumbnail.dart';
 import '../../widgets/list_filter_controls.dart';
 
 part 'search_filters.dart';

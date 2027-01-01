@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../models/cs2_item.dart';
 import '../services/case_pool.dart';
 import '../theme/app_theme.dart';
+import 'item_thumbnail.dart';
 import 'price_change_badge.dart';
 
 /// A card displaying an inventory item in a list.
@@ -12,10 +13,9 @@ import 'price_change_badge.dart';
 /// The left border is colored by the item's rarity.
 ///
 /// Performance notes:
-/// - Uses Image.network instead of CachedNetworkImage (much lighter widget)
 /// - Clip.hardEdge instead of antiAlias (cheaper GPU operation)
 /// - RepaintBoundary isolates each card's paint layer
-/// - Fixed-size SizedBox for image prevents layout shifts
+/// - Fixed-size ItemThumbnail prevents layout shifts
 class ItemCard extends StatelessWidget {
   final CS2Item item;
   final PricePeriod period;
@@ -49,28 +49,7 @@ class ItemCard extends StatelessWidget {
                   Stack(
                     clipBehavior: Clip.none,
                     children: [
-                      SizedBox(
-                        width: 64,
-                        height: 48,
-                        child: Image.network(
-                          item.imageUrl,
-                          fit: BoxFit.contain,
-                          // Decode at ~4x display size for crisp images on
-                          // hi-DPI screens (S24 Ultra is ~3.5x DPR).
-                          cacheWidth: 256,
-                          cacheHeight: 192,
-                          errorBuilder: (_, _, _) => const Icon(
-                            Icons.broken_image,
-                            color: Colors.white24,
-                            size: 20,
-                          ),
-                          // Show nothing while loading — avoids placeholder rebuilds
-                          loadingBuilder: (context, child, loadingProgress) {
-                            if (loadingProgress == null) return child;
-                            return const SizedBox.shrink();
-                          },
-                        ),
-                      ),
+                      ItemThumbnail(item.imageUrl, width: 64, height: 48),
                       // Drop-pool dot for cases — green = active drop,
                       // gray = discontinued. Hidden for non-case items
                       // (skins, capsules, packages, agents, etc).

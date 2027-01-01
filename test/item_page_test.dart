@@ -1,17 +1,38 @@
-// The item page: links to the markets, the full-screen picture, the float bar,
-// average prices, and what it says when there's no price.
+// The item page: links to the markets, the full-screen picture, the price
+// history, the float bar, average prices, and what it says when there's no
+// price.
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:ui' show ImageByteFormat;
 
 import 'package:de_portfolio/models/cs2_item.dart';
+import 'package:de_portfolio/providers/listing_picture_provider.dart';
 import 'package:de_portfolio/services/firestore_service.dart';
+import 'package:de_portfolio/services/listing_picture_service.dart';
 import 'package:de_portfolio/services/market_links.dart';
+import 'package:de_portfolio/services/steam_market_service.dart';
 import 'package:de_portfolio/widgets/float_bar.dart';
 import 'package:de_portfolio/widgets/image_viewer.dart';
 import 'package:de_portfolio/widgets/item_card.dart';
+import 'package:de_portfolio/widgets/price_chart.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:path_provider/path_provider.dart';
 
 import 'fakes.dart';
+
+/// Large pictures that come from the test instead of Steam.
+class FakePictures extends ListingPictureService {
+  FakePictures(this.answer) : super(market: FakeItemPages());
+
+  final Future<File?> Function() answer;
+
+  @override
+  Future<File?> find(CS2Item item) => answer();
+}
 
 void main() {
   /// Opens the page of an inventory item.
@@ -245,6 +266,139 @@ void main() {
     testWidgets('isn\'t offered when there is no picture', (tester) async {
       await openPage(tester, item(redline, price: 30));
       expect(find.byIcon(Icons.fullscreen), findsNothing);
+    });
+
+    group('of a skin', () {
+      /// How visible the small (0) and large (1) pictures are.
+      List<double> visible(WidgetTester tester) => [
+            for (final picture in tester.widgetList<AnimatedOpacity>(find.descendant(
+              of: find.byType(InteractiveViewer),
+              matching: find.byType(AnimatedOpacity),
+            )))
+              picture.opacity,
+          ];
+
+      Future<void> openPictureOf(WidgetTester tester, CS2Item item, FakePictures pictures) async {
+        final app = TestApp(
+          inventory: [item],
+          extraOverrides: [listingPictureServiceProvider.overrideWithValue(pictures)],
+        )..firestore.serverPrices = {};
+        await app.open(tester);
+        await app.openTab(tester, 'Inventory');
+        await tester.tap(find.byType(ItemCard));
+        await settle(tester);
+        await tester.tap(find.byIcon(Icons.fullscreen));
+        await settle(tester);
+      }
+
+      testWidgets('changes to a sharper one from Steam, and says it\'s another copy', (tester) async {
+        final file = File('${Directory.systemTemp.createTempSync('large_picture').path}/picture');
+        addTearDown(() => file.parent.deleteSync(recursive: true));
+        addTearDown(imageCache.clear);
+        await tester.runAsync(() async {
+          final image = await createTestImage(width: 192, height: 108);
+          file.writeAsBytesSync((await image.toByteData(format: ImageByteFormat.png))!.buffer.asUint8List());
+        });
+        final answer = Completer<File?>();
+        await openPictureOf(tester, item(redline, price: 30, imageUrl: 'https://pictures.test/redline'),
+            FakePictures(() => answer.future));
+        expect(find.text('Loading a sharper picture...'), findsOneWidget);
+        expect(visible(tester), [1, 0]);
+
+        answer.complete(file);
+        await settleUntil(tester, () => find.textContaining('another copy with the same wear').evaluate().isNotEmpty);
+        expect(visible(tester), [0, 1]);
+        await finish(tester);
+      });
+
+      testWidgets('stays as it is if Steam has none right now', (tester) async {
+        await openPictureOf(tester, item(redline, price: 30, imageUrl: 'https://pictures.test/redline'),
+            FakePictures(() => throw const SteamBusyException()));
+        expect(find.text('No sharper picture right now'), findsOneWidget);
+        expect(visible(tester), [1, 0]);
+        await finish(tester);
+      });
+
+      testWidgets('isn\'t looked for when it\'s not a skin', (tester) async {
+        await openPictureOf(tester, item(fever, type: 'Container', price: 1, imageUrl: 'https://pictures.test/fever'),
+            FakePictures(() => fail('asked about a case')));
+        expect(find.textContaining('sharper'), findsNothing);
+        await finish(tester);
+      });
+    });
+  });
+
+  group('the price history', () {
+    const history = {
+      'ecurrency': 1,
+      'prices': [
+        {'time': 1798600000, 'price_median': 30, 'purchases': 5},
+        {'time': 1798700000, 'price_median': 31, 'purchases': 7},
+        {'time': 1798800000, 'price_median': 32, 'purchases': 2},
+      ],
+    };
+
+    /// Waits for [finder], since the history is read from a file first.
+    Future<void> waitToSee(WidgetTester tester, Finder finder) =>
+        settleUntil(tester, () => finder.evaluate().isNotEmpty);
+
+    Future<void> scrollToIt(WidgetTester tester) async {
+      await tester.scrollUntilVisible(find.text('Price History'), 200, scrollable: find.byType(Scrollable).last);
+      await tester.drag(find.byType(Scrollable).last, const Offset(0, -250));
+      await settle(tester);
+    }
+
+    testWidgets('shows a chart without a Steam login', (tester) async {
+      final app = TestApp(inventory: [item(redline, price: 30)])
+        ..firestore.serverPrices = {}
+        ..itemPages.answers['QueryPriceHistory'] = history;
+      await app.open(tester);
+      await app.openTab(tester, 'Inventory');
+      await tester.tap(find.byType(ItemCard));
+      await settle(tester);
+      await scrollToIt(tester);
+      await waitToSee(tester, find.byType(PriceChart));
+      expect(find.textContaining('Saved'), findsNothing);
+    });
+
+    testWidgets('says why there is no chart, and can be tried again', (tester) async {
+      final app = await openPage(tester, item(redline, price: 30));
+      await scrollToIt(tester);
+      await waitToSee(tester, find.textContaining('Steam is limiting requests right now'));
+      app.itemPages.answers['QueryPriceHistory'] = history;
+      await tester.tap(find.text('Try again'));
+      await waitToSee(tester, find.byType(PriceChart));
+    });
+
+    testWidgets('shows an older copy with its date if Steam can\'t be reached', (tester) async {
+      final app = TestApp(inventory: [item(fever, type: 'Container', price: 1)])..firestore.serverPrices = {};
+      await app.open(tester);
+      await tester.runAsync(() async {
+        final folder = Directory('${(await getApplicationDocumentsDirectory()).path}/price_history');
+        folder.createSync(recursive: true);
+        File('${folder.path}/fever_case.json').writeAsStringSync(jsonEncode({
+          'version': 6,
+          'timestamp': DateTime(2026, 12, 24, 15, 5).millisecondsSinceEpoch,
+          'points': [
+            for (var day = 1; day <= 5; day++)
+              {'date': DateTime.utc(2026, 12, day).millisecondsSinceEpoch, 'price': day, 'volume': 1},
+          ],
+        }));
+      });
+      await app.openTab(tester, 'Inventory');
+      await tester.tap(find.byType(ItemCard));
+      await settle(tester);
+      await scrollToIt(tester);
+      await waitToSee(tester, find.byType(PriceChart));
+      expect(find.text('Saved Dec 24, 3:05 PM. Steam isn\'t answering right now.'), findsOneWidget);
+      expect(find.text('Try again'), findsOneWidget);
+    });
+
+    testWidgets('isn\'t asked for when an item can\'t be sold', (tester) async {
+      final app = await openPage(tester, item('2026 Service Medal', type: 'Collectible', marketable: false));
+      await scrollToIt(tester);
+      expect(find.text('This item isn\'t sold on Steam'), findsOneWidget);
+      expect(app.itemPages.asked, isEmpty);
     });
   });
 }

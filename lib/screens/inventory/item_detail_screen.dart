@@ -7,7 +7,6 @@ import '../../models/cs2_item.dart';
 import '../../providers/cs2_database_provider.dart';
 import '../../providers/inventory_provider.dart';
 import '../../providers/preferences_provider.dart';
-import '../../providers/price_history_provider.dart';
 import '../../providers/price_provider.dart';
 import '../../providers/server_prices_provider.dart';
 import '../../services/case_pool.dart';
@@ -20,8 +19,9 @@ import '../../utils/money.dart';
 import '../../widgets/case_drop_status_badge.dart';
 import '../../widgets/float_bar.dart';
 import '../../widgets/image_viewer.dart';
+import '../../widgets/item_thumbnail.dart';
 import '../../widgets/price_change_badge.dart';
-import '../../widgets/price_chart.dart';
+import '../../widgets/price_history_card.dart';
 import '../search/search_screen.dart' show searchOtherWears;
 
 class ItemDetailScreen extends ConsumerStatefulWidget {
@@ -142,7 +142,7 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          _ItemImage(imageUrl: item.imageUrl, heroTag: _imageTag, borderColor: rarityColor),
+          _ItemImage(item: item, heroTag: _imageTag, borderColor: rarityColor),
           const SizedBox(height: 20),
 
           // Name + rarity badge
@@ -265,7 +265,7 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
           // Price history chart — kept above the (long, collapsible)
           // case-contents list so it's reachable without scrolling past
           // every drop.
-          _PriceHistorySection(marketHashName: item.marketHashName),
+          PriceHistoryCard(item: item),
 
           // "Contains" drops section — only for containers that have
           // drop data loaded from ByMykel. Collapsible (see widget).
@@ -435,9 +435,9 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
 
 /// The item's picture. Tap it to see it full screen.
 class _ItemImage extends StatelessWidget {
-  const _ItemImage({required this.imageUrl, required this.heroTag, required this.borderColor});
+  const _ItemImage({required this.item, required this.heroTag, required this.borderColor});
 
-  final String imageUrl;
+  final CS2Item item;
   final Object heroTag;
   final Color borderColor;
 
@@ -445,7 +445,7 @@ class _ItemImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final hasImage = imageUrl.isNotEmpty;
+    final hasImage = item.imageUrl.isNotEmpty;
     return Semantics(
       button: hasImage,
       label: hasImage ? 'Show the picture full screen' : null,
@@ -461,15 +461,16 @@ class _ItemImage extends StatelessWidget {
           child: !hasImage
               ? const Center(child: _missing)
               : InkWell(
-                  onTap: () => ImageViewer.open(context, imageUrl: imageUrl, heroTag: heroTag),
+                  onTap: () => ImageViewer.open(context, item: item, heroTag: heroTag),
                   child: Stack(
                     children: [
                       Positioned.fill(
                         child: Hero(
                           tag: heroTag,
                           child: CachedNetworkImage(
-                            imageUrl: imageUrl,
+                            imageUrl: item.imageUrl,
                             fit: BoxFit.contain,
+                            filterQuality: FilterQuality.high,
                             placeholder: (_, _) => const Center(child: CircularProgressIndicator()),
                             errorWidget: (_, _, _) => _missing,
                           ),
@@ -656,86 +657,6 @@ class _DetailRow extends StatelessWidget {
   }
 }
 
-/// Loads and displays the price history chart for an item.
-///
-/// Uses a FutureProvider.family to fetch data — shows a loading
-/// spinner while fetching, an error state if it fails, and the
-/// interactive chart when data is available.
-class _PriceHistorySection extends ConsumerWidget {
-  final String marketHashName;
-
-  const _PriceHistorySection({required this.marketHashName});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final historyAsync = ref.watch(priceHistoryProvider(marketHashName));
-
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Price History',
-              style: TextStyle(color: Colors.grey[400], fontSize: 14),
-            ),
-            const SizedBox(height: 12),
-            historyAsync.when(
-              loading: () => const SizedBox(
-                height: 200,
-                child: Center(child: CircularProgressIndicator()),
-              ),
-              error: (error, _) => SizedBox(
-                height: 200,
-                child: Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.show_chart, size: 48, color: Colors.grey[600]),
-                      const SizedBox(height: 8),
-                      Text(
-                        'Could not load price history',
-                        style: TextStyle(color: Colors.grey[600]),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Steam login may be required',
-                        style: TextStyle(color: Colors.grey[700], fontSize: 12),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              data: (data) {
-                if (data == null || data.isEmpty) {
-                  return SizedBox(
-                    height: 200,
-                    child: Center(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(Icons.show_chart, size: 48, color: Colors.grey[600]),
-                          const SizedBox(height: 8),
-                          Text(
-                            'No price history available',
-                            style: TextStyle(color: Colors.grey[600]),
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                }
-                return PriceChart(data: data);
-              },
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 /// Shows the list of possible drops for a container (case, capsule,
 /// sticker package, etc.). Data comes from ByMykel's `contains` and
 /// `contains_rare` arrays, cached alongside the catalog. Returns an
@@ -850,26 +771,7 @@ class _CaseDropTile extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 10),
-          SizedBox(
-            width: 48,
-            height: 32,
-            child: drop.imageUrl.isEmpty
-                ? const Icon(Icons.image_not_supported,
-                    color: Colors.white24, size: 16)
-                : Image.network(
-                    drop.imageUrl,
-                    fit: BoxFit.contain,
-                    // ~4x display height for hi-DPI sharpness (~32px tall).
-                    cacheHeight: 128,
-                    errorBuilder: (_, _, _) => const Icon(
-                      Icons.broken_image,
-                      color: Colors.white24,
-                      size: 16,
-                    ),
-                    loadingBuilder: (context, child, progress) =>
-                        progress == null ? child : const SizedBox.shrink(),
-                  ),
-          ),
+          ItemThumbnail(drop.imageUrl, width: 48, height: 32),
           const SizedBox(width: 10),
           Expanded(
             child: Text(

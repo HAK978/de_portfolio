@@ -5,6 +5,10 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
+import '../utils/safe_file.dart';
+import 'steam_market_service.dart';
+import 'steam_web_login.dart';
+
 /// A single price data point from Steam's price history.
 class PriceHistoryPoint {
   final DateTime date;
@@ -31,22 +35,24 @@ class PriceHistoryPoint {
       );
 }
 
-/// Fetches price history from the Steam Community Market.
+/// An item's past prices. [savedAt] is set when Steam couldn't be reached and
+/// this is an older copy from the phone.
+typedef PriceHistory = ({List<PriceHistoryPoint> points, DateTime? savedAt});
+
+/// Fetches price history from the Steam Community Market, in USD.
 ///
-/// The endpoint returns all historical median sale prices as an array
-/// of [date_string, price, volume] entries. The date string format is
-/// "Mar 20 2026 01: +0" (hour-level granularity).
+/// With the user's login, prices come in their wallet's currency, whatever
+/// `currency` the request asks for. The answer's price_prefix / price_suffix
+/// say which one that is, and a live exchange rate turns them into USD.
 ///
-/// Prices come back in the Steam account's wallet currency, whatever
-/// `currency` the request asks for. The response's price_prefix /
-/// price_suffix say which currency that is, and prices are converted to
-/// USD with a live exchange rate.
+/// Without a login, this asks what Steam's public item page asks. That answers
+/// in USD, but only a few times in a row.
 class PriceHistoryService {
   static const _baseUrl =
       'https://steamcommunity.com/market/pricehistory/';
   static const _ratesUrl = 'https://open.er-api.com/v6/latest/USD';
   static const _cacheDir = 'price_history';
-  static const _cacheMaxAge = Duration(hours: 6);
+  static const _cacheMaxAge = Duration(hours: 12);
   // Bump to invalidate old caches. v6: v5 entries assumed an INR wallet
   // and divided USD prices by ~85 for everyone else.
   static const _cacheVersion = 6;
@@ -58,14 +64,15 @@ class PriceHistoryService {
   /// wallet still gets an approximate chart.
   static const _fallbackInrPerUsd = 85.0;
 
-  /// Steam login cookie — required for price history endpoint.
-  final String? steamLoginCookie;
+  final SteamLoginSource? login;
+  final SteamMarketService market;
   final http.Client? _client;
 
   /// Units of each currency per 1 USD, shared across instances.
   static Map<String, double>? _cachedRates;
 
-  PriceHistoryService({this.steamLoginCookie, this._client});
+  PriceHistoryService({this.login, SteamMarketService? market, this._client})
+      : market = market ?? SteamMarketService(client: _client);
 
   Future<http.Response> _get(Uri uri, {Map<String, String>? headers}) =>
       (_client?.get(uri, headers: headers) ?? http.get(uri, headers: headers))
@@ -91,32 +98,30 @@ class PriceHistoryService {
     return null;
   }
 
-  /// Validates the Steam login cookie by making a test request.
-  /// Returns true if the cookie is accepted, false if expired/invalid.
-  Future<bool> validateCookie() async {
-    if (steamLoginCookie == null || steamLoginCookie!.isEmpty) return false;
-
-    try {
-      // Use a common item for the test request
-      final uri = Uri.parse(_baseUrl).replace(queryParameters: {
-        'appid': '730',
-        'currency': '1',
-        'market_hash_name': 'AK-47 | Redline (Field-Tested)',
-      });
-
-      final response = await _get(uri, headers: {
-        'Cookie': 'steamLoginSecure=$steamLoginCookie',
-      });
-
-      if (response.statusCode != 200) return false;
-
-      final data = jsonDecode(response.body) as Map<String, dynamic>;
-      return data['success'] == true;
-    } catch (e) {
-      debugPrint('Cookie validation error: $e');
-      return false;
+  /// Steam's answer with the user's login, or null if it accepts none.
+  Future<http.Response?> _askWithLogin(String marketHashName) async {
+    final address = Uri.parse(_baseUrl).replace(queryParameters: {
+      'appid': '730',
+      'currency': '1',
+      'market_hash_name': marketHashName,
+    });
+    String? refused;
+    // Steam can turn a login down early, such as after a password change, so
+    // try once more with a renewed one.
+    for (var attempt = 0; attempt < 2; attempt++) {
+      final cookie = await login?.call(refused: refused);
+      if (cookie == null) return null;
+      final response = await _get(address, headers: {'Cookie': 'steamLoginSecure=$cookie'});
+      if (response.statusCode == 429) throw const SteamBusyException();
+      if (!const [400, 401, 403].contains(response.statusCode)) return response;
+      refused = cookie;
     }
+    return null;
   }
+
+  /// Whether Steam accepts the user's login, tried out on a common item.
+  Future<bool> isLoginAccepted() async =>
+      await _askWithLogin('AK-47 | Redline (Field-Tested)') != null;
 
   /// How many units of [currency] make 1 USD, or null if unknown.
   Future<double?> _unitsPerUsd(String currency) async {
@@ -172,74 +177,86 @@ class PriceHistoryService {
               entry.key as String: (entry.value as num).toDouble(),
       };
 
-  /// Fetches price history for an item.
+  /// An item's price history, by the hour for the last month and by the day
+  /// before that. Empty if it was never sold.
   ///
-  /// Returns hourly price points in USD (the chart widget aggregates to
-  /// daily when appropriate), or null if unavailable — including when
-  /// the wallet currency can't be converted.
-  Future<List<PriceHistoryPoint>?> fetchHistory(String marketHashName) async {
-    final cached = await _loadFromCache(marketHashName);
-    if (cached != null) return cached;
-
-    if (steamLoginCookie == null || steamLoginCookie!.isEmpty) {
-      debugPrint('Price history needs a Steam login cookie');
-      return null;
+  /// A copy saved in the last [_cacheMaxAge] saves asking Steam again. An older
+  /// one is only used if Steam can't be reached, and without one this throws.
+  Future<PriceHistory> fetchHistory(String marketHashName) async {
+    final saved = await _loadFromCache(marketHashName);
+    if (saved != null && DateTime.now().difference(saved.at) < _cacheMaxAge) {
+      return (points: saved.points, savedAt: null);
     }
-
-    final uri = Uri.parse(_baseUrl).replace(queryParameters: {
-      'appid': '730',
-      'currency': '1',
-      'market_hash_name': marketHashName,
-    });
-
     try {
-      final response = await _get(uri, headers: {
-        'Cookie': 'steamLoginSecure=$steamLoginCookie',
-      });
-
-      if (response.statusCode != 200) {
-        debugPrint('Price history HTTP ${response.statusCode} for: $marketHashName');
-        return null;
-      }
-
-      final data = jsonDecode(response.body) as Map<String, dynamic>;
-      if (data['success'] != true) return null;
-
-      final prices = data['prices'] as List<dynamic>?;
-      if (prices == null || prices.isEmpty) return null;
-
-      final prefix = data['price_prefix'] as String?;
-      final suffix = data['price_suffix'] as String?;
-      final currency = currencyFromSymbols(prefix, suffix);
-      final unitsPerUsd = currency == null ? null : await _unitsPerUsd(currency);
-      if (unitsPerUsd == null) {
-        // Showing unconverted prices as dollars would be wrong; show nothing.
-        debugPrint('Price history: unsupported wallet currency ("$prefix", "$suffix")');
-        return null;
-      }
-
-      // Each entry is ["Mar 20 2026 01: +0", 3.50, "150"].
-      final points = <PriceHistoryPoint>[];
-      for (final entry in prices) {
-        if (entry is! List || entry.length < 3 || entry[1] is! num) continue;
-        final rawDate = entry[0];
-        final date = rawDate is String ? _parseSteamDate(rawDate) : null;
-        if (date == null) continue;
-        points.add(PriceHistoryPoint(
-          date: date,
-          price: (entry[1] as num).toDouble() / unitsPerUsd,
-          volume: int.tryParse(entry[2].toString()) ?? 0,
-        ));
-      }
-      if (points.isEmpty) return null;
-
+      final points =
+          await _fromAccount(marketHashName) ?? await _fromPublicPage(marketHashName);
       points.sort((a, b) => a.date.compareTo(b.date));
-      await _saveToCache(marketHashName, points);
-      return points;
+      if (points.isNotEmpty) await _saveToCache(marketHashName, points);
+      return (points: points, savedAt: null);
     } catch (e) {
-      debugPrint('Error fetching price history for $marketHashName: $e');
+      debugPrint('No price history from Steam for $marketHashName: $e');
+      if (saved == null) rethrow;
+      return (points: saved.points, savedAt: saved.at);
+    }
+  }
+
+  /// Null if there's no login, or its prices can't be turned into USD.
+  Future<List<PriceHistoryPoint>?> _fromAccount(String marketHashName) async {
+    final response = await _askWithLogin(marketHashName);
+    if (response == null || response.statusCode != 200) return null;
+
+    final Object? data;
+    try {
+      data = jsonDecode(response.body);
+    } on FormatException {
       return null;
     }
+    if (data is! Map<String, dynamic> || data['success'] != true) return null;
+    final prices = data['prices'];
+    if (prices is! List || prices.isEmpty) return null;
+
+    final currency = currencyFromSymbols(
+      data['price_prefix'] as String?,
+      data['price_suffix'] as String?,
+    );
+    final unitsPerUsd = currency == null ? null : await _unitsPerUsd(currency);
+    if (unitsPerUsd == null) return null;
+
+    // Each entry is ["Mar 20 2026 01: +0", 3.50, "150"].
+    final points = <PriceHistoryPoint>[];
+    for (final entry in prices) {
+      if (entry is! List || entry.length < 3 || entry[1] is! num) continue;
+      final rawDate = entry[0];
+      final date = rawDate is String ? _parseSteamDate(rawDate) : null;
+      if (date == null) continue;
+      points.add(PriceHistoryPoint(
+        date: date,
+        price: (entry[1] as num).toDouble() / unitsPerUsd,
+        volume: int.tryParse(entry[2].toString()) ?? 0,
+      ));
+    }
+    return points;
+  }
+
+  Future<List<PriceHistoryPoint>> _fromPublicPage(String marketHashName) async {
+    final data = await market.ask('QueryPriceHistory', [730, marketHashName]);
+    if (data is! Map<String, dynamic>) return [];
+    if (data['ecurrency'] != 1) {
+      throw const FormatException('Steam sent these prices in another currency.');
+    }
+    return [
+      for (final sale in data['prices'] as List<dynamic>? ?? const [])
+        if (sale case {
+          'time': final int seconds,
+          'price_median': final num price,
+          'purchases': final int volume,
+        })
+          PriceHistoryPoint(
+            date: DateTime.fromMillisecondsSinceEpoch(seconds * 1000, isUtc: true),
+            price: price.toDouble(),
+            volume: volume,
+          ),
+    ];
   }
 
   /// Parses Steam's date format: "Mar 20 2026 01: +0" (UTC).
@@ -301,7 +318,7 @@ class PriceHistoryService {
         .toLowerCase();
   }
 
-  Future<List<PriceHistoryPoint>?> _loadFromCache(String marketHashName) async {
+  Future<({List<PriceHistoryPoint> points, DateTime at})?> _loadFromCache(String marketHashName) async {
     try {
       final dir = await _getCacheDir();
       final file = File('$dir/${_cacheKey(marketHashName)}.json');
@@ -316,14 +333,13 @@ class PriceHistoryService {
       if (version < _cacheVersion) return null;
 
       final timestamp = data['timestamp'] as int? ?? 0;
-      final cacheTime = DateTime.fromMillisecondsSinceEpoch(timestamp);
-      if (DateTime.now().difference(cacheTime) > _cacheMaxAge) {
-        return null;
-      }
-
-      return (data['points'] as List<dynamic>)
-          .map((p) => PriceHistoryPoint.fromJson(p as Map<String, dynamic>))
-          .toList();
+      return (
+        points: [
+          for (final point in data['points'] as List<dynamic>)
+            PriceHistoryPoint.fromJson(point as Map<String, dynamic>),
+        ],
+        at: DateTime.fromMillisecondsSinceEpoch(timestamp),
+      );
     } catch (e) {
       debugPrint('Error loading history cache for $marketHashName: $e');
       return null;
@@ -344,7 +360,7 @@ class PriceHistoryService {
         'points': points.map((p) => p.toJson()).toList(),
       };
 
-      await file.writeAsString(jsonEncode(data));
+      await writeWhole(file, jsonEncode(data));
     } catch (e) {
       debugPrint('Error saving history cache for $marketHashName: $e');
     }

@@ -9,6 +9,7 @@ import 'package:de_portfolio/models/storage_unit.dart';
 import 'package:de_portfolio/providers/auth_provider.dart';
 import 'package:de_portfolio/providers/inventory_provider.dart';
 import 'package:de_portfolio/providers/preferences_provider.dart';
+import 'package:de_portfolio/providers/price_history_provider.dart';
 import 'package:de_portfolio/providers/price_provider.dart';
 import 'package:de_portfolio/providers/storage_provider.dart';
 import 'package:de_portfolio/services/firestore_service.dart';
@@ -16,6 +17,8 @@ import 'package:de_portfolio/services/portfolio_history_service.dart';
 import 'package:de_portfolio/services/preferences.dart';
 import 'package:de_portfolio/services/price_service.dart';
 import 'package:de_portfolio/services/steam_api_service.dart';
+import 'package:de_portfolio/services/steam_market_service.dart';
+import 'package:de_portfolio/services/steam_web_login.dart';
 import 'package:de_portfolio/services/storage_service.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -154,6 +157,20 @@ class NoFetching extends PriceService {
   }
 }
 
+/// Steam's public item pages. Questions without an [answers] entry are turned
+/// down, like when there were too many.
+class FakeItemPages extends SteamMarketService {
+  final answers = <String, Object?>{};
+  final asked = <(String, List<Object?>)>[];
+
+  @override
+  Future<Object?> ask(String question, List<Object?> about, {bool signedIn = false}) async {
+    asked.add((question, about));
+    if (!answers.containsKey(question)) throw const SteamBusyException();
+    return answers[question];
+  }
+}
+
 class FakeStorageServer extends StorageService {
   FakeStorageServer([this.contents = const []]) : super(baseUrl: 'https://vm.test');
 
@@ -266,6 +283,7 @@ class TestApp {
   final List<Override> extraOverrides;
   final firestore = FakeFirestore();
   final steamMarket = NoFetching();
+  final itemPages = FakeItemPages();
   final storageServer = FakeStorageServer();
   late ProviderContainer container;
 
@@ -285,6 +303,9 @@ class TestApp {
         firestoreServiceProvider.overrideWithValue(firestore),
         steamApiServiceProvider.overrideWithValue(steam),
         priceServiceProvider.overrideWithValue(steamMarket),
+        steamMarketProvider.overrideWithValue(itemPages),
+        steamWebLoginProvider
+            .overrideWithValue(SteamWebLogin(readCookies: (_) async => null, openHidden: (_) async {})),
         storageProvider.overrideWith(() => FakeStorage(units)),
         storageServiceProvider.overrideWithValue(storageServer),
         preferencesProvider.overrideWithValue(preferences),

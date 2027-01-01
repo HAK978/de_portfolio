@@ -133,39 +133,40 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       sessionStatus = (
         icon: Icons.warning_amber,
         color: Colors.orangeAccent,
-        text: 'No session cookie — charts unavailable',
+        text: 'No login saved for price charts. They still work, but Steam limits how many you can open.',
       );
     } else {
       sessionStatus = sessionValid.when(
         loading: () => (
           icon: Icons.hourglass_top,
           color: Colors.grey,
-          text: 'Checking Steam session...',
+          text: 'Checking your Steam login...',
         ),
         error: (_, _) => (
           icon: Icons.warning_amber,
           color: Colors.orangeAccent,
-          text: 'Could not verify session',
+          text: 'Could not check your Steam login',
         ),
         data: (valid) {
           if (valid == null) {
             return (
               icon: Icons.hourglass_top,
               color: Colors.grey,
-              text: 'Loading cookie...',
+              text: 'Checking your Steam login...',
             );
           }
           if (valid) {
             return (
               icon: Icons.check_circle,
               color: Colors.greenAccent[400]!,
-              text: 'Steam session active — charts enabled',
+              text: 'Steam login active',
             );
           }
           return (
-            icon: Icons.error_outline,
-            color: Colors.redAccent,
-            text: 'Steam session expired — re-sign in to fix',
+            icon: Icons.warning_amber,
+            color: Colors.orangeAccent,
+            text: 'Steam login ran out. Price charts still work, but Steam limits how many you can open. '
+                'Re-sign in to fix that.',
           );
         },
       );

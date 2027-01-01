@@ -340,28 +340,7 @@ class _SearchResultCard extends ConsumerWidget {
                   Stack(
                     clipBehavior: Clip.none,
                     children: [
-                      SizedBox(
-                        width: 64,
-                        height: 48,
-                        child: Image.network(
-                          item.imageUrl,
-                          fit: BoxFit.contain,
-                          // Decode at ~4x the displayed size for crisp
-                          // images on hi-DPI screens (S24 Ultra is
-                          // ~3.5x DPR).
-                          cacheWidth: 256,
-                          cacheHeight: 192,
-                          errorBuilder: (_, _, _) => const Icon(
-                            Icons.broken_image,
-                            color: Colors.white24,
-                            size: 20,
-                          ),
-                          loadingBuilder: (context, child, progress) =>
-                              progress == null
-                                  ? child
-                                  : const SizedBox.shrink(),
-                        ),
-                      ),
+                      ItemThumbnail(item.imageUrl, width: 64, height: 48),
                       // Drop-pool dot on the image corner — green for
                       // active drop, gray for discontinued; no dot for
                       // non-case containers (sticker capsules, etc.)

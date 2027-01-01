@@ -2,47 +2,82 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../services/price_history_service.dart';
 import '../services/secure_setting.dart';
+import '../services/steam_market_service.dart';
+import '../services/steam_web_login.dart';
+import 'inventory_provider.dart';
 
-/// Steam login cookie (steamLoginSecure), needed for the price-history
-/// endpoint. It's a live Steam web session, so it's kept in secure
-/// storage (migrated from the plaintext file older builds used).
+final steamWebLoginProvider = Provider<SteamWebLogin>((ref) => SteamWebLogin());
+
+final _steamLoginSourceProvider = Provider<SteamLoginSource>(
+  (ref) => ({refused}) => ref.read(steamLoginCookieProvider.notifier).current(refused: refused),
+);
+
+final steamMarketProvider = Provider<SteamMarketService>(
+  (ref) => SteamMarketService(login: ref.watch(_steamLoginSourceProvider)),
+);
+
+/// The user's login on Steam's website, which price charts use. It's a live
+/// session, so it's kept in secure storage (migrated from the plaintext file
+/// older builds used).
 final steamLoginCookieProvider =
     NotifierProvider<SteamLoginCookieNotifier, String>(
   SteamLoginCookieNotifier.new,
 );
 
 class SteamLoginCookieNotifier extends SecureSettingNotifier {
+  static const _pauseBetweenRenewals = Duration(minutes: 10);
+
+  DateTime? _lastRenewal;
+  Future<String?>? _renewing;
+
   @override
   SecureSetting get setting => Secrets.steamLoginCookie;
+
+  /// A login that Steam should accept, renewed first if it ran out. Null if the
+  /// user would have to sign in again. [refused] is one Steam just turned down.
+  Future<String?> current({String? refused}) async {
+    await loaded;
+    if (state.isNotEmpty && state != refused && !SteamWebLogin.hasRunOut(state)) return state;
+    return _renewing ??= _renew(refused).whenComplete(() => _renewing = null);
+  }
+
+  Future<String?> _renew(String? refused) async {
+    final steamId = ref.read(steamIdProvider);
+    if (steamId.isEmpty) return null;
+    final last = _lastRenewal;
+    if (last != null && DateTime.now().difference(last) < _pauseBetweenRenewals) return null;
+    _lastRenewal = DateTime.now();
+
+    final login = await ref.read(steamWebLoginProvider).renew(steamId);
+    final sameUser = ref.mounted && ref.read(steamIdProvider) == steamId;
+    if (!sameUser || login == null || login == refused) return null;
+    set(login);
+    return login;
+  }
 }
 
-/// Service instance — recreated when the cookie changes.
 final priceHistoryServiceProvider = Provider<PriceHistoryService>((ref) {
-  final cookie = ref.watch(steamLoginCookieProvider);
   return PriceHistoryService(
-    steamLoginCookie: cookie.isNotEmpty ? cookie : null,
+    login: ref.watch(_steamLoginSourceProvider),
+    market: ref.watch(steamMarketProvider),
   );
 });
 
-/// Validates whether the Steam login cookie is still accepted by Steam.
-/// Re-runs whenever the cookie changes (e.g. after login or load from disk).
-/// Returns null while cookie is empty (not yet loaded), true/false once checked.
+/// Whether Steam accepts the user's login, after renewing it if it ran out.
+/// Null if there's none.
 final steamSessionValidProvider = FutureProvider<bool?>((ref) async {
-  final cookie = ref.watch(steamLoginCookieProvider);
-  if (cookie.isEmpty) return null; // not loaded yet or not set
-  final service = ref.read(priceHistoryServiceProvider);
-  return service.validateCookie();
-});
+  final login = ref.watch(steamLoginCookieProvider);
+  if (login.isEmpty) return null;
+  return ref.read(priceHistoryServiceProvider).isLoginAccepted();
+}, retry: (_, _) => null);
 
-/// Fetches price history for a specific item by market hash name.
-///
-/// This is a family provider — it creates a separate provider for each
-/// unique marketHashName. Each one is an async provider that returns
-/// the list of daily price points (or null if unavailable).
-final priceHistoryProvider =
-    FutureProvider.family<List<PriceHistoryPoint>?, String>(
+/// An item's price history, by market hash name. One that came from Steam stays
+/// loaded; an older copy or a failure is asked for again next time.
+final priceHistoryProvider = FutureProvider.autoDispose.family<PriceHistory, String>(
   (ref, marketHashName) async {
-    final service = ref.watch(priceHistoryServiceProvider);
-    return service.fetchHistory(marketHashName);
+    final history = await ref.watch(priceHistoryServiceProvider).fetchHistory(marketHashName);
+    if (history.savedAt == null && ref.mounted) ref.keepAlive();
+    return history;
   },
+  retry: (_, _) => null,
 );
