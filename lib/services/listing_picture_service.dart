@@ -50,7 +50,10 @@ class ListingPictureService {
         'start': 0,
       },
     ], signedIn: true);
-    final picture = _mostAlike(answer, item);
+    // 1 is OK. Anything else, such as 10 for "busy", also comes without
+    // listings, but that doesn't mean there are none.
+    if (answer is! Map<String, dynamic> || answer['eResult'] != 1) throw const SteamBusyException();
+    final picture = _mostAlike(answer['listings'] as List<dynamic>? ?? const [], item);
     final bytes = picture == null ? const <int>[] : await _convert(picture);
     await file.parent.create(recursive: true);
     await writeWholeBytes(file, bytes);
@@ -65,10 +68,9 @@ class ListingPictureService {
 
   /// The picture of the copy with the fewest stickers, and then the float
   /// closest to [item]'s.
-  static Uri? _mostAlike(Object? answer, CS2Item item) {
-    if (answer is! Map<String, dynamic>) return null;
+  static Uri? _mostAlike(List<dynamic> listings, CS2Item item) {
     final copies = <({Uri picture, int stickers, double wearGap})>[];
-    for (final listing in answer['listings'] as List<dynamic>? ?? const []) {
+    for (final listing in listings) {
       // The first picture has the same angle as the one in the inventory.
       if (listing case {
         'enhanced_appearances': [{'url': final String address}, ...],

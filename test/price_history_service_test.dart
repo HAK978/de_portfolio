@@ -203,10 +203,12 @@ void main() {
       await expectLater(PriceHistoryService(client: network).fetchHistory('x'), throwsFormatException);
     });
 
-    test('an item that was never sold has an empty history', () async {
-      for (final public in [publicJson(sales: []), '{"data":null}']) {
-        final history = await PriceHistoryService(client: fakeNetwork(public: public)).fetchHistory('x');
-        expect(history.points, isEmpty);
+    test('an item that was never sold has an empty history, but a failed answer isn\'t taken for one', () async {
+      Future<PriceHistory> ask(String public) =>
+          PriceHistoryService(client: fakeNetwork(public: public)).fetchHistory('x');
+      expect((await ask(publicJson(sales: []))).points, isEmpty);
+      for (final failed in ['{"data":null}', '{"data":{"eResult":10}}', '{}']) {
+        await expectLater(ask(failed), throwsA(isA<SteamBusyException>()), reason: failed);
       }
     });
 

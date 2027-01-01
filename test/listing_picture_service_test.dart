@@ -131,12 +131,20 @@ void main() {
     expect(await find(), isNotNull);
   });
 
-  test('copes with answers it doesn\'t understand', () async {
-    for (final answer in <Object?>[null, 'text', <String, Object?>{}, {'listings': [<String, Object?>{}, {'asset': 1}]}]) {
-      final folder = Directory('${files.path}/large_pictures');
-      if (folder.existsSync()) folder.deleteSync(recursive: true);
+  test('doesn\'t take a busy or unclear answer for "none for sale"', () async {
+    for (final answer in <Object?>[{'eResult': 10, 'listings': <Object?>[]}, <String, Object?>{}, 'text', null]) {
       pages.answers['QueryListingsForItem'] = answer;
-      expect(await find(), isNull, reason: '$answer');
+      await expectLater(service().find(skin), throwsA(isA<SteamBusyException>()), reason: '$answer');
     }
+    forSale([listing('1')]);
+    expect(await find(), isNotNull); // right away, not the next day
+  });
+
+  test('skips listings it can\'t read', () async {
+    pages.answers['QueryListingsForItem'] = {
+      'eResult': 1,
+      'listings': [<String, Object?>{}, {'asset': 1}, null, listing('good')],
+    };
+    expect(await find(), '$_pictures/good/0.avif');
   });
 }

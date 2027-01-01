@@ -240,12 +240,14 @@ class PriceHistoryService {
 
   Future<List<PriceHistoryPoint>> _fromPublicPage(String marketHashName) async {
     final data = await market.ask('QueryPriceHistory', [730, marketHashName]);
-    if (data is! Map<String, dynamic>) return [];
+    // For an item that was never sold there's an empty list, so without one
+    // something went wrong.
+    if (data is! Map<String, dynamic> || data['prices'] is! List) throw const SteamBusyException();
     if (data['ecurrency'] != 1) {
       throw const FormatException('Steam sent these prices in another currency.');
     }
     return [
-      for (final sale in data['prices'] as List<dynamic>? ?? const [])
+      for (final sale in data['prices'] as List<dynamic>)
         if (sale case {
           'time': final int seconds,
           'price_median': final num price,
