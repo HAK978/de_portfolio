@@ -343,6 +343,8 @@ void main() {
       await tester.tap(find.text('Save'));
       await see(tester, find.text('Missing (1)'));
       expect(find.text('+\$17.50 (+140.0%)'), findsOneWidget);
+      // The backup follows once it's saved on the phone.
+      await settleUntil(tester, () => app.firestore.paidPrices.isNotEmpty);
       expect(app.firestore.paidPrices, {redline: 12.5});
     });
 
@@ -357,8 +359,8 @@ void main() {
         ..pages = [page([bought(fever, 1)], unread: 1200)]
         ..problem = const SteamBusyException();
       await tester.tap(find.text('Look up').last);
-      await see(tester, find.text('Continue'));
-      expect(find.text('1,200 older entries are still missing.'), findsOneWidget);
+      await see(tester, find.text('1,200 older entries are still missing.'));
+      expect(find.text('Continue'), findsOneWidget);
     });
 
     testWidgets('hides amounts when asked to', (tester) async {
