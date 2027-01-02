@@ -80,7 +80,7 @@ class CsfloatService {
 
   /// CSFloat explains a refused key in JSON. Cloudflare, which sits in front
   /// of it, answers 403 with a web page, and that says nothing about the key.
-  static bool _isKeyRejection(http.Response r) =>
+  static bool isKeyRejection(http.Response r) =>
       (r.statusCode == 401 || r.statusCode == 403) && r.body.trimLeft().startsWith('{');
 
   /// Parse the x-ratelimit-* headers (present on every CSFloat response,
@@ -131,7 +131,7 @@ class CsfloatService {
         await Future.delayed(clamped);
         final retry = await http.get(uri, headers: headers).timeout(requestTimeout);
         _parseRateLimitHeaders(retry);
-        _keyRejected = _isKeyRejection(retry);
+        _keyRejected = isKeyRejection(retry);
         if (retry.statusCode == 200) {
           final price = _parsePriceFromResponse(retry.body);
           debugPrint('CSF RETRY ${price != null ? "OK \$${price.toStringAsFixed(2)}" : "NO LISTING"}: $marketHashName');
@@ -142,7 +142,7 @@ class CsfloatService {
       }
 
       if (response.statusCode != 200) {
-        _keyRejected = _isKeyRejection(response);
+        _keyRejected = isKeyRejection(response);
         debugPrint('CSF ERROR ${response.statusCode}: $marketHashName');
         return null;
       }

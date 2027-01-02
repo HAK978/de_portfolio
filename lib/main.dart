@@ -9,6 +9,7 @@ import 'app.dart';
 import 'firebase_options.dart';
 import 'providers/portfolio_history_provider.dart';
 import 'providers/preferences_provider.dart';
+import 'providers/purchases_provider.dart';
 import 'providers/server_prices_provider.dart';
 import 'services/preferences.dart';
 import 'theme/app_theme.dart';
@@ -112,6 +113,8 @@ class _DePortfolioAppState extends ConsumerState<DePortfolioApp>
   Widget build(BuildContext context) {
     ref.watch(portfolioRecorderProvider); // saves each day's total
     ref.listen(historyBackupProvider, (_, _) {}); // and backs them up
+    ref.listen(paidPricesRestoreProvider, (_, _) {});
+    ref.listen(purchaseUpdaterProvider, (_, _) {});
 
     return MaterialApp.router(
       title: 'de_portfolio',

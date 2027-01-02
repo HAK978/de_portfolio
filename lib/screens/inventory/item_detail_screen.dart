@@ -20,6 +20,7 @@ import '../../widgets/case_drop_status_badge.dart';
 import '../../widgets/float_bar.dart';
 import '../../widgets/image_viewer.dart';
 import '../../widgets/item_thumbnail.dart';
+import '../../widgets/paid_card.dart';
 import '../../widgets/price_change_badge.dart';
 import '../../widgets/price_history_card.dart';
 import '../search/search_screen.dart' show searchOtherWears;
@@ -216,6 +217,7 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen> {
             ),
           ),
           if (!item.isUnsellable) ...[
+            PaidCard(marketHashName: item.marketHashName),
             const SizedBox(height: 12),
             _LinksRow(item: item),
           ],

@@ -121,6 +121,21 @@ class FirestoreService {
     }, SetOptions(merge: true));
   }
 
+  /// The backed-up prices the user typed in, by market hash name.
+  Future<Map<String, double>> loadPaidPrices(String steamId) async {
+    final doc = await _db.collection('users').doc(steamId)
+        .get(const GetOptions(source: Source.server));
+    final prices = doc.data()?['paidPrices'] as Map<String, dynamic>? ?? {};
+    return prices.map((name, price) => MapEntry(name, (price as num).toDouble()));
+  }
+
+  /// Replaces the backed-up prices with [prices].
+  Future<void> savePaidPrices(String steamId, Map<String, double> prices) async {
+    if (_quotaExhausted || FirebaseAuth.instance.currentUser?.uid != steamId) return;
+    await _db.collection('users').doc(steamId)
+        .set({'paidPrices': prices}, SetOptions(mergeFields: ['paidPrices']));
+  }
+
   // ── Inventory ─────────────────────────────────────────────
 
   /// Only a complete Steam response may remove missing cloud items.

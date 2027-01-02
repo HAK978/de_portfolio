@@ -121,6 +121,13 @@ class FakeFirestore implements FirestoreService {
   Future<Map<String, PortfolioTotal>> loadDailyTotals(String steamId) async => {...dailyTotals};
   @override
   Future<void> saveDailyTotals(String steamId, Map<String, PortfolioTotal> days) async => dailyTotals.addAll(days);
+
+  /// The cloud's copy of the prices the user typed in.
+  Map<String, double> paidPrices = {};
+  @override
+  Future<Map<String, double>> loadPaidPrices(String steamId) async => {...paidPrices};
+  @override
+  Future<void> savePaidPrices(String steamId, Map<String, double> prices) async => paidPrices = {...prices};
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

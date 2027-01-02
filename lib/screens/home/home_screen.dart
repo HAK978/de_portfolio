@@ -14,6 +14,7 @@ import '../../services/firestore_service.dart';
 import '../../utils/errors.dart';
 import '../../widgets/item_card.dart';
 import '../../widgets/portfolio_summary_v2.dart';
+import '../../widgets/profit_tile.dart';
 import '../../widgets/value_chart.dart';
 import '../auth/steam_login_screen.dart';
 
@@ -254,6 +255,8 @@ class HomeScreen extends ConsumerWidget {
               totalItems: totalItems,
               sources: sources,
             ),
+            const SizedBox(height: 8),
+            const ProfitTile(),
             const SizedBox(height: 8),
             const ValueChart(),
             const SizedBox(height: 8),

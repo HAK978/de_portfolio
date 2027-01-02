@@ -9,6 +9,7 @@ import 'providers/storage_provider.dart';
 import 'screens/home/home_screen.dart';
 import 'screens/inventory/inventory_screen.dart';
 import 'screens/inventory/item_detail_screen.dart';
+import 'screens/profit/profit_screen.dart';
 import 'screens/search/search_screen.dart';
 import 'screens/storage/storage_screen.dart';
 import 'screens/settings/settings_screen.dart';
@@ -88,6 +89,7 @@ GoRouter createRouter() => GoRouter(
                 builder: (context, state) =>
                     _OwnedItemScreen(marketHashName: state.extra as String),
               ),
+              GoRoute(path: 'profit', builder: (context, state) => const ProfitScreen()),
             ],
           ),
         ]),

@@ -7,6 +7,7 @@ Track what your Counter-Strike 2 inventory is worth. See every item's Steam Mark
 ## Features
 
 - **Portfolio value**: your inventory's total worth at a glance and how it moved in the last 24 hours, with Steam Market, CSFloat and Buff163 totals side by side. Hold it to hide the amounts
+- **Profit**: what you paid next to what it's worth now, in total and for each item. Your CSFloat and Steam purchases are looked up for you, and you can type in the rest
 - **Value over time**: a chart of your whole portfolio and your inventory, one point for each day you open the app
 - **Price changes**: 24-hour, 7-day and 30-day moves, plus a Top Movers list for each, storage units included
 - **Item pages**: price history charts, average prices, a full-screen picture, the float and pattern number of each copy, and links to Steam, CSFloat and Buff163
@@ -25,7 +26,7 @@ Track what your Counter-Strike 2 inventory is worth. See every item's Steam Mark
 ## Getting started
 
 1. Tap **Sign in with Steam**. You sign in on Steam's own page, so the app never sees your password.
-2. Optional: add your CSFloat API key in **Settings** to fetch CSFloat prices yourself and see them in Search (csfloat.com → Profile → Developer).
+2. Optional: add your CSFloat API key in **Settings** to fetch CSFloat prices yourself, see them in Search, and look up what you paid there (csfloat.com → Profile → Developer).
 3. Tap the refresh button on the **Inventory** tab to load new items any time.
 
 ## Updating

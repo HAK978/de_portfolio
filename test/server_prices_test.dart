@@ -147,6 +147,8 @@ void main() {
       expect(c.read(priceFetchProvider).isFetching, isFalse);
       expect(steamMarket.requests, 0);
       expect(find.text('Fetch Steam Market Prices'), findsOneWidget); // the button is still there
+      await tester.scrollUntilVisible(find.textContaining('Prices updated'), 100,
+          scrollable: find.byType(Scrollable).first);
       expect(find.textContaining('Prices updated'), findsOneWidget);
       expect(onlyItem(c).currentPrice, 30);
     });
